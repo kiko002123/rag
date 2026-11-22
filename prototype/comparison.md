@@ -2,7 +2,7 @@
 
 ## 参考产品
 
-- Glean Assistant 在回答中标注支持具体内容的来源，并提供出处预览。Glean 也提供搜索结果页，适合浏览较多结果或进一步筛选。 [Glean 引用说明](https://docs.glean.com/user-guide/assistant/glean-chat/glean-chat-citations/glean-citations) · [Glean 对话与搜索说明](https://docs.glean.com/user-guide/about/end-user-quick-start-guide)
+- Glean Assistant 在回答中标注支持具体内容的来源，并提供出处预览。对话结果侧栏可以带着相同的搜索条件进入完整搜索页。 [Glean 引用说明](https://docs.glean.com/user-guide/assistant/glean-chat/glean-chat-citations/glean-citations) · [Glean 对话结果侧栏](https://docs.glean.com/release-notes/releases/2026-11-19-november-release#share-a-search-from-the-chat-side-panel)
 - Azure Copilot 的运维排查流程先确定受影响的资源和问题范围，再按需要追问并提供下一步。 [Azure Copilot 排查流程](https://learn.microsoft.com/en-us/azure/copilot/troubleshooting-agent)
 - Atlassian Rovo Search 在搜索结果页汇集多个来源，支持按范围筛选，也能在结果中给出有来源的答案。 [Rovo Search 官方文档](https://support.atlassian.com/rovo/docs/search/)
 
@@ -21,4 +21,4 @@
 - 用「营收整张空表」观察，新人能否分清现有核对依据和定位原因所需的材料。
 - 用「银行代扣失败」确认同一入口可以处理另一类问题，并能找到对应的案例章节。
 
-评审确认 A 为新人默认入口。用户可以从客户原话开始，补全必要信息后拿到带出处的下一步。B 的候选列表和章节预览适合需要对比多个系统或版本的走查。 [默认对话原型](index.html)
+评审确认 A 为新人默认入口。助手按需追问，并在当前对话内提供「查看相关案例」。用户可以借助候选的系统、版本和章节摘要核对适用情况，选定后带着原问题和已提供的信息继续。 [默认对话原型](index.html)

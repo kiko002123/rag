@@ -93,6 +93,8 @@
   #ops-prototype-review .chat-response { border-left: 2px solid var(--line); padding-left: 11px; }
   #ops-prototype-review .chat-response > * + *, #ops-prototype-review .detail > * + * { margin-top: 8px; }
   #ops-prototype-review .chat-response .citation { min-height: 30px; font-size: 13px; }
+  #ops-prototype-review .related-list { display: grid; gap: 8px; margin-top: 8px; }
+  #ops-prototype-review .related-card { display: grid; gap: 6px; padding: 9px 11px; background: var(--subtle); border-radius: 7px; }
   #ops-prototype-review ol { margin: 6px 0; padding-inline-start: 22px; }
   #ops-prototype-review .field { display: grid; gap: 5px; }
   #ops-prototype-review .chat-composer { margin-top: 12px; }
@@ -225,7 +227,8 @@
     const filter = root.querySelector("[data-filter]");
     const dialog = root.querySelector("[data-source-dialog]");
     const inputs = { chat: root.querySelector("#ops-chat-input"), search: root.querySelector("#ops-search-input") };
-    const assistantOnly = new URLSearchParams(window.location.search).get("view") === "assistant";
+    const assistantOnly = root.hasAttribute("data-assistant-preview") ||
+      new URLSearchParams(window.location.search).get("view") === "assistant";
     const exampleSet = root.querySelector(".example-set");
 
     const cases = {
@@ -261,6 +264,9 @@
     const examples = {
       ambiguous: "报表没数据，怎么查？",
       revenueContext: "我查的是营业收费系统的本月应收汇总。",
+      receivableContext: "抄表统计有数，但本月应收汇总少了计费水量。",
+      emptyContext: "本月应收汇总整张为空。",
+      secondaryContext: "我查的是二供水电量和能效报表。",
       receivable: "抄表统计有数，但本月应收汇总少了计费水量，两张报表查的是同一个月。",
       secondary: "二供水电量报表和能效报表都没生成数据，先看哪里？",
       empty: "营业收费系统的本月应收汇总整张空白，月份和片区已确认，怎么恢复？",
@@ -269,13 +275,15 @@
 
     const messageFor = {
       ambiguous: "营收和二供都有相关案例。你查的是哪套系统、哪张报表？",
+      revenueReport: "你查的是哪张营收报表？例如「本月应收汇总」。",
       revenueQuestion: "本月应收汇总是整张空白，还是抄表有数据但应收缺了一部分？",
       uncovered: "这个问题在演示案例中缺少依据。你可以补充系统名称、现象或错误提示。"
     };
     const missing = "要定位空表原因，还需要该报表的取数或生成说明，以及该期间的生成记录或页面提示（如有）。";
     const refine = {
-      ambiguous: [["营业收费 · 本月应收汇总", "revenueContext"], ["二供 · 水电量和能效报表", "secondary"]],
-      revenueQuestion: [["抄表有数，应收少了水量", "receivable"], ["本月应收汇总整张为空", "empty"]]
+      ambiguous: [["营业收费 · 本月应收汇总", "revenueContext"], ["二供 · 水电量和能效报表", "secondaryContext"]],
+      revenueReport: [["本月应收汇总", "revenueContext"]],
+      revenueQuestion: [["抄表有数，应收少了水量", "receivableContext"], ["本月应收汇总整张为空", "emptyContext"]]
     };
     let currentTurn = null;
     let selection = null;
@@ -290,11 +298,12 @@
     function classify(query) {
       if (/代扣|银行扣款|送盘|回盘/.test(query)) return ["answer", ["bank"]];
       if (/二供|能效报表|水电量报表/.test(query)) return ["answer", ["water"]];
-      if (/应收|营收|营业收费/.test(query)) {
+      if (/应收/.test(query)) {
         if (/整张|整表|全表|空白/.test(query)) return ["insufficient", ["revenue"]];
         if (/少了|少数|部分缺|缺失|抄表.{0,5}有/.test(query)) return ["answer", ["revenue"]];
-        if (/应收|报表|没数|无数据/.test(query)) return ["revenueQuestion", ["revenue"]];
+        return ["revenueQuestion", ["revenue"]];
       }
+      if (/营收|营业收费/.test(query)) return ["revenueReport", ["revenue"]];
       if (/报表|没出数/.test(query)) return ["ambiguous", ["revenue", "water"]];
       return ["uncovered", []];
     }
@@ -304,6 +313,36 @@
       button.type = "button";
       button.dataset.source = id;
       parent.append(button);
+    }
+
+    function createRelatedCases(turn) {
+      const group = element("div", "", "related-cases");
+      const list = element("div", "", "related-list");
+      const toggle = element("button", "查看相关案例（" + turn.ids.length + "）");
+      list.id = "ops-related-" + thread.childElementCount;
+      list.hidden = !turn.browseCases;
+      toggle.type = "button";
+      toggle.dataset.relatedToggle = "";
+      toggle.setAttribute("aria-expanded", String(!list.hidden));
+      toggle.setAttribute("aria-controls", list.id);
+      for (const id of turn.ids) {
+        const evidence = cases[id];
+        const card = element("article", "", "related-card");
+        const actions = element("div", "", "choice-set");
+        card.append(element("h3", evidence.title), element("p", evidence.scope, "muted"), element("p", evidence.excerpt));
+        addCitation(actions, id);
+        if (turn.state === "ambiguous" || turn.state === "revenueReport") {
+          const followup = element("button", turn.state === "revenueReport" ? "按本月应收汇总继续" : "按此情况继续");
+          followup.type = "button";
+          followup.dataset.refine = id === "revenue" ? "revenueContext" : "secondaryContext";
+          if (turn.state === "ambiguous") followup.setAttribute("aria-label", "按" + evidence.scope + "继续");
+          actions.append(followup);
+        }
+        card.append(actions);
+        list.append(card);
+      }
+      group.append(toggle, list);
+      return group;
     }
 
     function createFeedback() {
@@ -345,9 +384,12 @@
       node.append(element("p", turn.query, "prompt"), response);
       const message = messageFor[turn.state];
       if (message) {
-        response.append(element("p", message));
+        response.append(element("p", turn.browseCases
+          ? "可以先对照相关案例的系统和适用范围。确认到哪一步，就补充到哪一步。"
+          : message));
         if (refine[turn.state]) {
           const options = element("div", "", "choice-set");
+          options.hidden = turn.browseCases;
           for (const [name, key] of refine[turn.state]) {
             const button = element("button", name);
             button.type = "button";
@@ -361,6 +403,7 @@
         addCitation(response, turn.ids[0]);
         response.append(createFeedback());
       }
+      if (turn.ids.length) response.append(createRelatedCases(turn));
       thread.append(node);
     }
 
@@ -398,30 +441,35 @@
       detail.append(element("p", evidence.scope + " · " + evidence.cite, "muted"));
       detail.append(element("h3", "章节摘要"));
       detail.append(element("p", evidence.excerpt, "excerpt"));
-      if (turn.state === "revenueQuestion") detail.append(element("p", messageFor.revenueQuestion));
       if (turn.state === "ambiguous") detail.append(element("p", "核对范围确认后，可按这条案例检查。", "muted"));
-      if (turn.state !== "revenueQuestion") writeGuidance(detail, selection, turn.state, false);
+      if (turn.state === "revenueReport" || turn.state === "revenueQuestion") {
+        detail.append(element("p", messageFor[turn.state]));
+      } else {
+        writeGuidance(detail, selection, turn.state, false);
+      }
       addCitation(detail, selection);
-      if (turn.state !== "ambiguous" && turn.state !== "revenueQuestion") detail.append(createFeedback());
+      if (turn.state === "answer" || turn.state === "insufficient") detail.append(createFeedback());
     }
 
     function submit(query, replace = false, example = "") {
       if (assistantOnly) exampleSet.hidden = true;
-      if (replace) {
-        thread.replaceChildren();
-        filter.value = "all";
-      }
+      if (replace || !currentTurn) thread.replaceChildren();
+      if (replace) filter.value = "all";
       for (const button of root.querySelectorAll("[data-example]")) {
         button.setAttribute("aria-pressed", String(button.dataset.example === example));
       }
-      const [state, ids] = classify(query);
-      currentTurn = { query, state, ids };
+      const isFollowup = !replace && currentTurn && Object.hasOwn(refine, currentTurn.state);
+      const context = isFollowup ? currentTurn.context + "\n" + query : query;
+      const [state, ids] = classify(context);
+      const browseCases = Boolean(isFollowup && ids.length && Object.hasOwn(refine, state) &&
+        /^(?:我)?(?:还|暂时|也)?不(?:太)?(?:确定|清楚|知道)[。！!\s]*$/.test(query));
+      currentTurn = { query, context, state, ids, browseCases };
       selection = state === "answer" || state === "insufficient" ? ids[0] : null;
       appendTurn(currentTurn);
       inputs.chat.value = "";
       inputs.search.value = query;
-      if (thread.childElementCount > 1) {
-        for (const choices of thread.querySelectorAll(".turn:not(:last-child) .choice-set")) choices.hidden = true;
+      for (const actions of thread.querySelectorAll(".turn:not(:last-child) .chat-response > :is(.choice-set, .related-cases)")) {
+        actions.hidden = true;
       }
       renderSearch();
     }
@@ -471,6 +519,12 @@
         inputs.chat.focus({ preventScroll: true });
       } else if (inputMode) {
         send(inputMode);
+      } else if (button.hasAttribute("data-related-toggle")) {
+        const list = button.nextElementSibling;
+        const options = button.parentElement.parentElement.querySelector(":scope > .choice-set");
+        list.hidden = !list.hidden;
+        button.setAttribute("aria-expanded", String(!list.hidden));
+        if (options) options.hidden = !list.hidden;
       } else if (caseId) {
         selection = caseId;
         renderSearch();
