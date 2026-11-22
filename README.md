@@ -2,6 +2,8 @@
 
 用运维案例帮助新同事核对现场问题。当前提供 Linux 合成语料试点，涵盖 Word 解析、向量入库、独立检索和带出处的问答。 [产品需求](PRD.md) · [技术基线](docs/technical-baseline.md) · [交互原型](prototype/index.html)
 
+[生命周期台账](docs/lifecycle.md) · [真实业务评测方案](docs/evaluation-pilot.md)
+
 ## 在 Linux 复现
 
 需要 Docker、Compose，以及可访问两个模型的阿里云百炼工作空间。复制模板，在 Linux 上填入数据库密码、兼容接口地址和密钥。连接同一工作空间时，可为两个客户端填相同的地址和密钥。默认模型是 `qwen4-max` 和 `text-embedding-v4`，向量维度固定为 512。
