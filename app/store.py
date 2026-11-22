@@ -1,0 +1,94 @@
+import json
+import math
+from pathlib import Path
+from uuid import NAMESPACE_URL, UUID, uuid5
+
+from langchain_postgres import PGEngine, PGVectorStore
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.settings import Settings
+from app.word import parse_word
+
+
+class InvalidEmbedding(ValueError):
+    pass
+
+
+class CaseStore:
+    def __init__(self, engine: AsyncEngine, settings: Settings):
+        self.engine = engine
+        self.model = settings.embedding_model
+        self.dimensions = int(settings.embedding_dimensions)
+        self.embeddings = settings.embeddings()
+
+    def validate_vectors(self, vectors: list[list[float]], expected_count: int) -> None:
+        if len(vectors) != expected_count or any(
+            len(vector) != self.dimensions
+            or not any(vector)
+            or not all(math.isfinite(value) for value in vector)
+            for vector in vectors
+        ):
+            raise InvalidEmbedding("Embedding provider returned an invalid vector")
+
+    async def vector_store(self) -> PGVectorStore:
+        return await PGVectorStore.create(
+            engine=PGEngine.from_engine(self.engine),
+            table_name="rag_chunks",
+            embedding_service=self.embeddings,
+            metadata_columns=["source_file", "embedding_model"],
+        )
+
+    async def ingest(self, path: Path) -> int:
+        documents = parse_word(path)
+        if not documents:
+            raise ValueError("The Word document contains no searchable text")
+        vectors = await self.embeddings.aembed_documents([doc.page_content for doc in documents])
+        self.validate_vectors(vectors, len(documents))
+
+        scope = {"file": path.name, "model": self.model}
+        rows = []
+        for ordinal, (doc, vector) in enumerate(zip(documents, vectors, strict=True)):
+            metadata = json.dumps(doc.metadata, ensure_ascii=False)
+            chunk_id = uuid5(
+                NAMESPACE_URL,
+                f"ops-rag:{path.name}:{self.model}:{ordinal}:{doc.page_content}:{metadata}",
+            )
+            rows.append({
+                **scope,
+                "id": chunk_id,
+                "content": doc.page_content,
+                "embedding": json.dumps(vector),
+                "metadata": metadata,
+            })
+        # Publish the complete replacement only after every vector has been validated.
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+                {"scope": json.dumps([path.name, self.model])},
+            )
+            await conn.execute(
+                text("DELETE FROM rag_chunks WHERE source_file = :file AND embedding_model = :model"),
+                scope,
+            )
+            await conn.execute(
+                text("""
+                    INSERT INTO rag_chunks
+                        (langchain_id, content, embedding, langchain_metadata, source_file, embedding_model)
+                    VALUES (:id, :content, CAST(:embedding AS vector), CAST(:metadata AS jsonb), :file, :model)
+                """),
+                rows,
+            )
+        return len(rows)
+
+    async def source(self, chunk_id: UUID):
+        async with self.engine.connect() as conn:
+            result = await conn.execute(
+                text("""
+                    SELECT content, source_file, langchain_metadata
+                    FROM rag_chunks
+                    WHERE langchain_id = :id AND embedding_model = :model
+                """),
+                {"id": chunk_id, "model": self.model},
+            )
+            return result.mappings().one_or_none()

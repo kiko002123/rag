@@ -1,0 +1,63 @@
+# 运维案例问答 RAG
+
+用运维案例帮助新同事核对现场问题。当前提供 Linux 合成语料试点，涵盖 Word 解析、向量入库、独立检索和带出处的问答。 [产品需求](PRD.md) · [技术基线](docs/technical-baseline.md) · [交互原型](prototype/index.html)
+
+## 在 Linux 复现
+
+需要 Docker、Compose，以及可访问两个模型的阿里云百炼工作空间。复制模板，在 Linux 上填入数据库密码、兼容接口地址和密钥。连接同一工作空间时，可为两个客户端填相同的地址和密钥。默认模型是 `qwen4-max` 和 `text-embedding-v4`，向量维度固定为 512。
+
+```sh
+cp .env.example .env
+chmod 600 .env
+# 填写 .env 后启动
+docker compose up -d --build
+curl --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:18080/health
+docker compose exec -T app python scripts/smoke.py
+```
+
+脚本生成一份有分节和表格的合成 Word，导入两次，验证独立检索、源片段定位和两类回答。它会调用外部模型。重复导入同名 Word 时，数据库在全部向量生成且校验后替换已有片段。模型名变化时，检索只读取当前模型生成的向量，切换前需要准备对应的索引内容。
+
+## API
+
+| 路由 | 用途 |
+| --- | --- |
+| `GET /health` | 服务启动检查 |
+| `POST /retrieve` | 接收 `question`，返回按余弦距离排序的前 3 个候选 |
+| `POST /ask` | 接收 `question`，返回回答状态、核对动作、缺失信息及本次候选 |
+| `GET /sources/{chunk_id}` | 查看引用对应的文件、章节、正文块范围和片段原文 |
+| `GET /docs` | Swagger UI |
+
+```sh
+curl --fail http://127.0.0.1:18080/ask \
+  -H 'Content-Type: application/json' \
+  --data '{"question":"虚构园区的月度营收汇总只有北楼本月应收缺数，其他楼栋均有数据，先核对什么？"}'
+```
+
+回答中的 `source_ids` 可直接查来源接口。Word 正文块从 1 开始，按文档主正文中段落与表格的顺序计数。模型输出必须符合约定格式，核对动作的引用必须来自本次候选。生成失败时 API 返回已检索的候选，便于继续查看原文。
+
+默认只监听 Linux 本机回环地址。Windows 可通过 SSH 端口转发访问 Swagger UI。
+
+```sh
+ssh -N -L 18080:127.0.0.1:18080 user@linux-host
+```
+
+当前试点采用单轮 API 和合成案例。真实资料的外发范围确认后再使用对应案例做效果评测。 [数据流和验收标准](docs/technical-baseline.md)
+
+## 离线安装 Python 依赖
+
+如果虚拟机下载 PyPI 包遇到问题，在网络可用的环境下载适配目标 Linux 架构和 Python 3.12 的 wheel。将 `wheelhouse/` 和仓库的 `requirements.txt` 放在 Linux 上的单独目录。虚拟机需已有 `python:3.12-slim` 基础镜像。
+
+```sh
+docker build --network=none -t rag-python-wheelhouse -f - . <<'DOCKER'
+FROM python:3.12-slim
+ENV PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+COPY requirements.txt /tmp/requirements.txt
+RUN --mount=type=bind,source=wheelhouse,target=/wheels pip install --no-cache-dir --find-links=/wheels -r /tmp/requirements.txt && pip check
+DOCKER
+```
+
+回到仓库目录，从本地依赖镜像构建应用。运行时仍需访问百炼模型 API。
+
+```sh
+RAG_PYTHON_IMAGE=rag-python-wheelhouse docker compose up -d --build
+```

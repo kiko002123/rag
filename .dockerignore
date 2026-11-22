@@ -1,0 +1,6 @@
+**
+!requirements.txt
+!app/
+!app/**
+!scripts/
+!scripts/smoke.py

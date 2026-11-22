@@ -10,7 +10,7 @@
 | 框架 | LangChain | 采用先检索、后按证据生成的流程。检索可以单独调用，便于评测召回、复用界面候选和定位失败环节。应用负责业务状态、出处校验和验收标准。 |
 | 向量化 | `langchain-openai` 的 `OpenAIEmbeddings`、百炼 `text-embedding-v4` | 使用 `/embeddings`，显式指定 512 维和浮点输出，每批最多 10 个文本。入库和查询使用相同的模型与维度。 [百炼向量接口](https://help.aliyun.com/zh/model-studio/text-embedding-synchronous-api) · [LangChain 向量模型参考](https://reference.langchain.com/python/langchain-openai/embeddings/base/OpenAIEmbeddings) |
 | 检索 | PostgreSQL 17、pgvector、`langchain-postgres` 的 `PGVectorStore` | 使用 `vector(512)` 和精确余弦搜索。首轮保留前 3 个片段，可按明确的业务系统或版本过滤。 [LangChain PGVectorStore](https://docs.langchain.com/oss/python/integrations/vectorstores/pgvectorstore) · [pgvector 检索](https://github.com/pgvector/pgvector#indexing) |
-| 生成 | `langchain-openai` 的 `ChatOpenAI`、百炼 `qwen4-max` | 试点沿用虚拟机当前配置，通过环境变量指定模型。显式配置百炼兼容端点，使用 `/chat/completions`。输出由应用校验状态和引用编号。 [百炼对话接口](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions) · [LangChain 对话模型](https://docs.langchain.com/oss/python/integrations/chat/openai) |
+| 生成 | `langchain-openai` 的 `ChatOpenAI`、百炼 `qwen4-max` | 通过环境变量指定模型和百炼兼容端点。使用 `/chat/completions` 的 JSON Schema 输出，应用再校验业务状态和引用编号。 [百炼结构化输出](https://help.aliyun.com/zh/model-studio/qwen-structured-output) · [LangChain 对话模型](https://docs.langchain.com/oss/python/integrations/chat/openai) |
 | API 和界面 | FastAPI、现有 HTML 对话原型 | 回传业务状态、候选片段和原文位置。保留独立的检索入口供评测使用。 [FastAPI 请求模型](https://fastapi.tiangolo.com/tutorial/body/) |
 
 ## 模型配置与数据流
@@ -49,16 +49,29 @@
 
 ### 模型接口联通记录
 
-2026-11-22 从现有 Linux 虚拟机读取百炼配置，以 HTTPS 直接调用兼容接口。请求只使用合成文本。表中为单次请求耗时，端到端性能和 LangChain 客户端集成由后续试点验证。
+2026-11-22 从现有 Linux 虚拟机读取百炼配置，以 HTTPS 直接调用兼容接口。请求只使用合成文本。表中为单次模型接口耗时。
 
 | 接口 | 实际模型 | 结果 | 单次耗时 |
 | --- | --- | --- | --- |
 | `/chat/completions` | `qwen4-max` | HTTP 200，返回预期短文本 | 2,615 ms |
 | `/embeddings` | `text-embedding-v4` | HTTP 200，两条输入各返回 512 维浮点向量 | 413 ms |
 
+### 合成案例端到端记录
+
+2026-11-22 在现有 Anolis OS 虚拟机用独立 Compose 项目运行。应用镜像使用 Python 3.12.16，数据库使用 PostgreSQL 17.12 和 pgvector 0.8.7。虚拟机内下载 PyPI 依赖遇到问题，验收采用离线 wheel 构建的应用依赖镜像。 [运行与复现](../README.md)
+
+| 检查 | 结果 | 单次请求耗时 |
+| --- | --- | --- |
+| Word 段落、表格和重复导入 | `SYN-001.docx` 导入两次后共 5 个片段，均为 512 维向量，重复检索的候选 ID 保持一致 | — |
+| 独立检索和出处 | 「单楼栋部分缺数」在 3 个候选中排第 1，来源接口定位到 Word 正文块 5–7，保留表格列名和核对动作 | 485 ms |
+| 部分缺数 | 返回 `answered`，给出抄表明细和应收台账两项核对动作，两项均引用适用章节 | 5,874 ms |
+| 整张空表 | 返回 `insufficient_evidence`，说明缺少报表取数规则和生成任务记录等依据，核对动作列表为空 | 6,557 ms |
+
+本次耗时是两道合成问答和独立检索的单次观测值。真实案例效果仍按 PRD 的 9 道题单独验收。
+
 ## 实施顺序
 
-1. 模型端点联通已验证。接下来验证容器、LangChain 客户端和 pgvector，用小份合成案例走通解析、入库、独立检索、生成与出处定位。
+1. 已在 Linux 用合成案例验证容器、LangChain 客户端和 pgvector，跑通解析、入库、独立检索、生成与出处定位。
 2. 明确真实案例可用于外部模型调用的范围后，解析和导入选定文档。先拿到 6 道可直接回答题的召回记录，再用同一份索引完成全部 9 道题的问答评测。
 3. 将同一套检索和生成接入已选的对话引导原型，走查提问、追问、查看相关案例、定位原文和反馈。
 
