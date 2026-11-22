@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>运维案例问答助手 · 原型比较</title>
+  <style>body { margin: 0; padding: 16px; background: light-dark(#f2f3f4, #171d22); color-scheme: light dark; }</style>
+</head>
+<body>
+<!-- Preview starts -->
+<style>
+  #ops-prototype-review {
+    color-scheme: light dark;
+    --paper: light-dark(#fff, #1f2830);
+    --subtle: light-dark(#f3f5f6, #26323b);
+    --line: light-dark(#d9e0e4, #4a5963);
+    --ink: light-dark(#192a33, #eef4f7);
+    --soft: light-dark(#4a5e68, #b7c6ce);
+    --accent: light-dark(#244855, #a7d4de);
+    --on-accent: light-dark(#fff, #102a33);
+    --tint: light-dark(#eaf2f4, #304550);
+    --warning: light-dark(#f6f2e7, #403926);
+    max-width: 960px;
+    margin: auto;
+    color: var(--ink);
+    font: 14px/1.6 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  }
+  #ops-prototype-review *, #ops-prototype-review *::before { box-sizing: border-box; }
+  #ops-prototype-review [hidden] { display: none !important; }
+  #ops-prototype-review :is(h1,h2,h3,p,fieldset) { margin: 0; }
+  #ops-prototype-review h1 { font-size: 21px; line-height: 1.4; }
+  #ops-prototype-review h2 { font-size: 18px; line-height: 1.45; }
+  #ops-prototype-review h3 { font-size: 15px; }
+  #ops-prototype-review .muted { font-size: 13px; color: var(--soft); }
+  #ops-prototype-review :is(button,input,select) { font: inherit; }
+  #ops-prototype-review :is(button,input,select):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #ops-prototype-review button {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 6px 10px;
+    cursor: pointer;
+    text-align: start;
+    min-height: 34px;
+  }
+  #ops-prototype-review button:hover { background: var(--subtle); }
+  #ops-prototype-review .primary, #ops-prototype-review .mode-switch [aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+    white-space: nowrap;
+  }
+  #ops-prototype-review .review-bar { margin-bottom: 12px; display: grid; gap: 9px; }
+  #ops-prototype-review .mode-switch, #ops-prototype-review .example-set,
+  #ops-prototype-review .choice-set, #ops-prototype-review .feedback {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  #ops-prototype-review .example-set [aria-pressed="true"],
+  #ops-prototype-review .feedback [aria-pressed="true"] {
+    background: var(--tint);
+    border-color: var(--accent);
+  }
+  #ops-prototype-review .app {
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: var(--paper);
+    overflow: clip;
+    min-height: 385px;
+  }
+  #ops-prototype-review .app-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 13px clamp(12px, 3vw, 24px);
+    border-bottom: 1px solid var(--line);
+  }
+  #ops-prototype-review .conversation { padding: 16px clamp(12px, 4vw, 32px); max-width: 750px; margin: auto; }
+  #ops-prototype-review .thread { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+  #ops-prototype-review .turn { display: grid; gap: 6px; }
+  #ops-prototype-review .prompt {
+    justify-self: end;
+    max-width: 92%;
+    padding: 7px 12px;
+    border-radius: 9px 9px 2px 9px;
+    background: var(--subtle);
+  }
+  #ops-prototype-review .chat-response { border-left: 2px solid var(--line); padding-left: 11px; }
+  #ops-prototype-review .chat-response > * + *, #ops-prototype-review .detail > * + * { margin-top: 8px; }
+  #ops-prototype-review .chat-response .citation { min-height: 30px; font-size: 13px; }
+  #ops-prototype-review ol { margin: 6px 0; padding-inline-start: 22px; }
+  #ops-prototype-review .field { display: grid; gap: 5px; }
+  #ops-prototype-review .chat-composer { margin-top: 12px; }
+  #ops-prototype-review .input-row { display: flex; gap: 6px; }
+  #ops-prototype-review input, #ops-prototype-review select {
+    min-width: 0;
+    min-height: 38px;
+    padding: 6px 9px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  #ops-prototype-review input { width: 100%; }
+  #ops-prototype-review .search-composer { padding: 12px clamp(12px, 3vw, 24px); border-bottom: 1px solid var(--line); }
+  #ops-prototype-review .results {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    min-height: 270px;
+  }
+  #ops-prototype-review .result-pane { padding: 12px; border-right: 1px solid var(--line); background: var(--subtle); }
+  #ops-prototype-review .result-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #ops-prototype-review .candidate-list { display: grid; gap: 7px; margin-top: 9px; }
+  #ops-prototype-review .candidate-list button { display: grid; gap: 2px; width: 100%; overflow-wrap: anywhere; }
+  #ops-prototype-review .candidate-list [aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
+  #ops-prototype-review .detail { min-width: 0; padding: 16px clamp(12px, 3vw, 22px); overflow-wrap: anywhere; }
+  #ops-prototype-review .excerpt, #ops-prototype-review .gap {
+    background: var(--tint);
+    padding: 8px 10px;
+    border-radius: 6px;
+  }
+  #ops-prototype-review .gap { background: var(--warning); }
+  #ops-prototype-review dialog {
+    width: min(460px, calc(100% - 20px));
+    max-height: calc(100% - 20px);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--ink);
+    background: var(--paper);
+    padding: 15px;
+  }
+  #ops-prototype-review dialog::backdrop { background: #1d303b7a; }
+  #ops-prototype-review .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  #ops-prototype-review .feedback { margin-top: 10px; }
+  #ops-prototype-review .feedback button { min-height: 30px; font-size: 13px; }
+  @media (max-width: 580px) {
+    #ops-prototype-review .results { grid-template-columns: minmax(0, 1fr); }
+    #ops-prototype-review .result-pane { border-right: 0; border-bottom: 1px solid var(--line); }
+    #ops-prototype-review .candidate-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+  }
+  @media (pointer: coarse) {
+    #ops-prototype-review :is(button,input,select) { min-height: 44px; }
+    #ops-prototype-review input { font-size: 16px; }
+  }
+</style>
+<main id="ops-prototype-review">
+  <div class="review-bar">
+    <!-- Local mode controls start -->
+    <div class="mode-switch" role="group" aria-label="切换原型">
+      <button type="button" data-mode="chat" aria-pressed="true">A · 对话引导</button>
+      <button type="button" data-mode="search" aria-pressed="false">B · 检索核对</button>
+    </div>
+    <!-- Local mode controls end -->
+    <div class="example-set" role="group" aria-label="同一组走查问题">
+      <span class="muted">走查问题</span>
+      <button type="button" data-example="ambiguous" aria-pressed="true">报表没数据</button>
+      <button type="button" data-example="receivable" aria-pressed="false">应收少了水量</button>
+      <button type="button" data-example="secondary" aria-pressed="false">二供报表未生成</button>
+      <button type="button" data-example="empty" aria-pressed="false">营收整张空表</button>
+      <button type="button" data-example="bank" aria-pressed="false">银行代扣失败</button>
+    </div>
+  </div>
+
+  <div data-design-stage>
+    <section class="app" data-view="chat" data-variant="对话引导" aria-label="对话引导">
+      <header class="app-head"><h1>运维案例助手</h1><button type="button" data-reset>新建对话</button></header>
+      <div class="conversation">
+        <div class="thread" data-thread role="log" aria-label="对话记录" aria-live="polite"></div>
+        <div class="field chat-composer">
+          <label for="ops-chat-input">描述遇到的问题</label>
+          <div class="input-row">
+            <input type="text" id="ops-chat-input" maxlength="400" autocomplete="off" placeholder="例如：报表没数据，怎么查？">
+            <button type="button" class="primary" data-send="chat">发送</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="app" data-view="search" data-variant="检索核对" aria-label="检索核对" hidden>
+      <header class="app-head"><h1>运维案例检索</h1></header>
+      <div class="field search-composer">
+        <label for="ops-search-input">搜索问题或现象</label>
+        <div class="input-row">
+          <input type="search" id="ops-search-input" maxlength="400" autocomplete="off">
+          <button type="button" class="primary" data-send="search">搜索</button>
+        </div>
+      </div>
+      <div class="results">
+        <section class="result-pane" aria-label="候选案例">
+          <div class="result-bar">
+            <h2 data-count aria-live="polite">候选案例</h2>
+            <select data-filter aria-label="筛选业务系统">
+              <option value="all">全部系统</option>
+              <option value="revenue">营业收费</option>
+              <option value="water">智慧供水</option>
+            </select>
+          </div>
+          <div class="candidate-list" data-candidates></div>
+        </section>
+        <section class="detail" data-detail aria-label="案例预览" aria-live="polite"></section>
+      </div>
+    </section>
+  </div>
+
+  <dialog data-source-dialog aria-labelledby="ops-source-heading">
+    <div class="dialog-head">
+      <h2 id="ops-source-heading">案例出处</h2>
+      <button type="button" data-close>关闭</button>
+    </div>
+    <div data-source-content></div>
+  </dialog>
+</main>
+<script>
+  (() => {
+    const root = document.getElementById("ops-prototype-review");
+    const thread = root.querySelector("[data-thread]");
+    const candidates = root.querySelector("[data-candidates]");
+    const detail = root.querySelector("[data-detail]");
+    const resultCount = root.querySelector("[data-count]");
+    const filter = root.querySelector("[data-filter]");
+    const dialog = root.querySelector("[data-source-dialog]");
+    const inputs = { chat: root.querySelector("#ops-chat-input"), search: root.querySelector("#ops-search-input") };
+
+    const cases = {
+      revenue: {
+        title: "营收常用报表数据核对思路与异常数据处理方式",
+        scope: "营业收费系统 V1.5",
+        group: "revenue",
+        cite: "00018 · §4.1 应收报表",
+        excerpt: "对照抄表统计报表与本月应收汇总，结合抄表、减免、调整或追补和异常水量核对计费水量及水费。各项目的统计口径可能不同。",
+        action: "用相同统计期间和片区查询抄表统计报表、本月应收汇总。",
+        check: "对照计费水量及对应水费，按项目口径查看是否有减免、调整、追补或异常水量。"
+      },
+      water: {
+        title: "二供水电量报表及能效报表未生成数据",
+        scope: "智慧供水与物联网平台",
+        group: "water",
+        cite: "00016 · 问题解决 › 处理步骤",
+        excerpt: "先核对二供平台的能耗监测量关联，再确认设备实时、历史数据是否存在，随后核对定时任务的执行日志。",
+        action: "先确认二供报表对应的监测量已关联到设备。",
+        check: "查看物联网平台是否同时有实时数据和该期间的历史数据，再核对报表统计任务日志。"
+      },
+      bank: {
+        title: "银行代扣失败问题排查思路",
+        scope: "营业收费系统 V3.1",
+        group: "revenue",
+        cite: "00001 · 四、原因分析及处理 › 排查思路",
+        excerpt: "先核对代扣签约信息和文件传输连接，再确认银行是否收到送盘文件。文件解析失败时查看代扣文件的报错信息。",
+        action: "先核对该用户的银行代扣签约信息。",
+        check: "确认送盘文件是否传输、银行是否接收。遇到解析失败时，查看代扣文件的报错信息，并下载文件比对。"
+      }
+    };
+
+    const examples = {
+      ambiguous: "报表没数据，怎么查？",
+      revenueContext: "我查的是营业收费系统的本月应收汇总。",
+      receivable: "抄表统计有数，但本月应收汇总少了计费水量，两张报表查的是同一个月。",
+      secondary: "二供水电量报表和能效报表都没生成数据，先看哪里？",
+      empty: "营业收费系统的本月应收汇总整张空白，月份和片区已确认，怎么恢复？",
+      bank: "银行代扣失败，怎么开始排查？"
+    };
+
+    const messageFor = {
+      ambiguous: "营收和二供都有相关案例。你查的是哪套系统、哪张报表？",
+      revenueQuestion: "本月应收汇总是整张空白，还是抄表有数据但应收缺了一部分？",
+      uncovered: "这个问题在演示案例中缺少依据。你可以补充系统名称、现象或错误提示。"
+    };
+    const missing = "要定位空表原因，还需要该报表的取数或生成说明，以及该期间的生成记录或页面提示（如有）。";
+    const refine = {
+      ambiguous: [["营业收费 · 本月应收汇总", "revenueContext"], ["二供 · 水电量和能效报表", "secondary"]],
+      revenueQuestion: [["抄表有数，应收少了水量", "receivable"], ["本月应收汇总整张为空", "empty"]]
+    };
+    let currentTurn = null;
+    let selection = null;
+
+    function element(tag, text, className) {
+      const item = document.createElement(tag);
+      if (text) item.textContent = text;
+      if (className) item.className = className;
+      return item;
+    }
+
+    function classify(query) {
+      if (/代扣|银行扣款|送盘|回盘/.test(query)) return ["answer", ["bank"]];
+      if (/二供|能效报表|水电量报表/.test(query)) return ["answer", ["water"]];
+      if (/应收|营收|营业收费/.test(query)) {
+        if (/整张|整表|全表|空白/.test(query)) return ["insufficient", ["revenue"]];
+        if (/少了|少数|部分缺|缺失|抄表.{0,5}有/.test(query)) return ["answer", ["revenue"]];
+        if (/应收|报表|没数|无数据/.test(query)) return ["revenueQuestion", ["revenue"]];
+      }
+      if (/报表|没出数/.test(query)) return ["ambiguous", ["revenue", "water"]];
+      return ["uncovered", []];
+    }
+
+    function addCitation(parent, id) {
+      const button = element("button", "查看出处 · " + cases[id].cite, "citation");
+      button.type = "button";
+      button.dataset.source = id;
+      parent.append(button);
+    }
+
+    function createFeedback() {
+      const group = element("div", "", "feedback");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", "回答反馈");
+      group.append(element("span", "反馈", "muted"));
+      for (const label of ["有用", "不适用", "步骤不完整"]) {
+        const button = element("button", label);
+        button.type = "button";
+        button.dataset.vote = label;
+        button.setAttribute("aria-pressed", "false");
+        group.append(button);
+      }
+      const status = element("span", "", "muted");
+      status.setAttribute("role", "status");
+      group.append(status);
+      return group;
+    }
+
+    function writeGuidance(parent, id, state, showScope = true) {
+      const evidence = cases[id];
+      if (showScope) parent.append(element("p", "适用范围 · " + evidence.scope, "muted"));
+      if (state === "insufficient") {
+        parent.append(element("h3", "资料不足以定位空表原因"));
+        parent.append(element("p", "可以先核对同一期间的抄表统计与本月应收汇总。"));
+        parent.append(element("p", missing, "gap"));
+      } else {
+        parent.append(element("h3", "先核对什么"));
+        const steps = element("ol");
+        steps.append(element("li", evidence.action), element("li", evidence.check));
+        parent.append(steps);
+      }
+    }
+
+    function appendTurn(turn) {
+      const node = element("article", "", "turn");
+      const response = element("div", "", "chat-response");
+      node.append(element("p", turn.query, "prompt"), response);
+      const message = messageFor[turn.state];
+      if (message) {
+        response.append(element("p", message));
+        if (refine[turn.state]) {
+          const options = element("div", "", "choice-set");
+          for (const [name, key] of refine[turn.state]) {
+            const button = element("button", name);
+            button.type = "button";
+            button.dataset.refine = key;
+            options.append(button);
+          }
+          response.append(options);
+        }
+      } else {
+        writeGuidance(response, turn.ids[0], turn.state);
+        addCitation(response, turn.ids[0]);
+        response.append(createFeedback());
+      }
+      thread.append(node);
+    }
+
+    function renderSearch() {
+      const turn = currentTurn;
+      const ids = (turn?.ids ?? []).filter((id) => filter.value === "all" || cases[id].group === filter.value);
+      candidates.replaceChildren();
+      detail.replaceChildren();
+      resultCount.textContent = ids.length ? "候选案例 · " + ids.length : "候选案例";
+      if (!ids.length) {
+        candidates.append(element("p", turn ? "当前范围无匹配案例。" : "输入问题后查看匹配的案例。", "muted"));
+        detail.append(element("h2", "等待可核对的依据"));
+        detail.append(element("p", turn ? "可以补充系统和异常现象，或调整系统筛选。" : "支持从现象、报表名称或错误提示开始。", "muted"));
+        return;
+      }
+      for (const id of ids) {
+        const evidence = cases[id];
+        const button = element("button");
+        button.type = "button";
+        button.dataset.caseId = id;
+        button.setAttribute("aria-pressed", String(id === selection));
+        button.append(element("strong", evidence.title), element("span", evidence.scope + " · " + evidence.cite.split(" · ")[0], "muted"));
+        candidates.append(button);
+      }
+      if (!ids.includes(selection)) {
+        detail.append(element("h2", turn.state === "ambiguous" && filter.value === "all" ? "先确认是哪套系统" : "查看案例依据"));
+        detail.append(element("p", turn.state === "ambiguous"
+          ? "「报表没数据」匹配到不同系统。选一条案例，查看它适用于什么情况。"
+          : "选一条候选案例查看适用范围、章节和核对建议。"));
+        return;
+      }
+
+      const evidence = cases[selection];
+      detail.append(element("h2", evidence.title));
+      detail.append(element("p", evidence.scope + " · " + evidence.cite, "muted"));
+      detail.append(element("h3", "章节摘要"));
+      detail.append(element("p", evidence.excerpt, "excerpt"));
+      if (turn.state === "revenueQuestion") detail.append(element("p", messageFor.revenueQuestion));
+      if (turn.state === "ambiguous") detail.append(element("p", "核对范围确认后，可按这条案例检查。", "muted"));
+      if (turn.state !== "revenueQuestion") writeGuidance(detail, selection, turn.state, false);
+      addCitation(detail, selection);
+      if (turn.state !== "ambiguous" && turn.state !== "revenueQuestion") detail.append(createFeedback());
+    }
+
+    function submit(query, replace = false, example = "") {
+      if (replace) {
+        thread.replaceChildren();
+        filter.value = "all";
+      }
+      for (const button of root.querySelectorAll("[data-example]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.example === example));
+      }
+      const [state, ids] = classify(query);
+      currentTurn = { query, state, ids };
+      selection = state === "answer" || state === "insufficient" ? ids[0] : null;
+      appendTurn(currentTurn);
+      inputs.chat.value = "";
+      inputs.search.value = query;
+      if (thread.childElementCount > 1) {
+        for (const choices of thread.querySelectorAll(".turn:not(:last-child) .choice-set")) choices.hidden = true;
+      }
+      renderSearch();
+    }
+
+    function send(mode) {
+      const query = inputs[mode].value.trim();
+      if (query) submit(query, mode === "search");
+      inputs[mode].focus();
+    }
+
+    for (const [mode, input] of Object.entries(inputs)) {
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          send(mode);
+        }
+      });
+    }
+    filter.addEventListener("change", () => {
+      selection = null;
+      renderSearch();
+    });
+
+    root.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      const { mode, example, refine: followup, send: inputMode, caseId, source, vote } = button.dataset;
+      if (mode) {
+        for (const view of root.querySelectorAll("[data-view]")) view.hidden = view.dataset.view !== mode;
+        for (const option of root.querySelectorAll("[data-mode]")) option.setAttribute("aria-pressed", String(option === button));
+      } else if (example) {
+        submit(examples[example], true, example);
+      } else if (followup) {
+        submit(examples[followup]);
+        inputs.chat.focus({ preventScroll: true });
+      } else if (inputMode) {
+        send(inputMode);
+      } else if (caseId) {
+        selection = caseId;
+        renderSearch();
+        candidates.querySelector('[data-case-id="' + caseId + '"]').focus();
+      } else if (source) {
+        const evidence = cases[source];
+        dialog.querySelector("[data-source-content]").replaceChildren(
+          element("p", evidence.cite + " · 章节摘要", "muted"),
+          element("h3", evidence.title),
+          element("p", evidence.excerpt)
+        );
+        dialog.showModal();
+      } else if (button.hasAttribute("data-close")) {
+        dialog.close();
+      } else if (vote) {
+        const group = button.parentElement;
+        for (const option of group.querySelectorAll("[data-vote]")) option.setAttribute("aria-pressed", String(option === button));
+        group.querySelector("[role=status]").textContent = "已记录「" + vote + "」";
+      } else if (button.hasAttribute("data-reset")) {
+        currentTurn = null;
+        selection = null;
+        thread.replaceChildren(element("p", "输入问题，或从上面的示例开始。", "muted"));
+        inputs.chat.value = "";
+        inputs.search.value = "";
+        filter.value = "all";
+        for (const option of root.querySelectorAll("[data-example]")) option.setAttribute("aria-pressed", "false");
+        renderSearch();
+        inputs.chat.focus();
+      }
+    });
+
+    submit(examples.ambiguous, true, "ambiguous");
+  })();
+</script>
+<!-- Preview ends -->
+</body>
+</html>
