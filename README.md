@@ -2,7 +2,7 @@
 
 用运维案例帮助新同事核对现场问题。当前提供 Linux 合成语料试点，涵盖 Word 解析、向量入库、独立检索和带出处的问答。 [产品需求](PRD.md) · [技术基线](docs/technical-baseline.md) · [交互原型](prototype/index.html)
 
-[生命周期台账](docs/lifecycle.md) · [真实业务评测方案](docs/evaluation-pilot.md)
+[生命周期台账](docs/lifecycle.md) · [真实业务评测方案](docs/evaluation-pilot.md) · [基线评测结果](docs/evaluation-run-001.md)
 
 ## 在 Linux 复现
 
@@ -43,7 +43,17 @@ curl --fail http://127.0.0.1:18080/ask \
 ssh -N -L 18080:127.0.0.1:18080 user@linux-host
 ```
 
-当前试点采用单轮 API 和合成案例。真实资料的外发范围确认后再使用对应案例做效果评测。 [数据流和验收标准](docs/technical-baseline.md)
+默认试点使用单轮 API 和合成案例。真实案例评测使用独立实例，按已确认的范围装载脱敏语料。 [数据流和验收标准](docs/technical-baseline.md) · [首轮评测方案](docs/evaluation-pilot.md)
+
+## 采集 PRD 评测结果
+
+启动并导入评测语料后，用 Python 3.12 运行下列命令。将端口设为评测实例端口，准备好输出目录。脚本依次采集检索、问答及引用原文，原始 JSON 留在本地，逐题按评分方案复核。
+
+```sh
+python scripts/evaluate.py \
+  --base-url http://127.0.0.1:18081 \
+  --output ../rag-evaluation/api-results.json
+```
 
 ## 离线安装 Python 依赖
 
