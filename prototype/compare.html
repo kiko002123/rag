@@ -52,6 +52,7 @@
     white-space: nowrap;
   }
   #ops-prototype-review .review-bar { margin-bottom: 12px; display: grid; gap: 9px; }
+  #ops-prototype-review .conversation .example-set { margin-top: 9px; }
   #ops-prototype-review .mode-switch, #ops-prototype-review .example-set,
   #ops-prototype-review .choice-set, #ops-prototype-review .feedback {
     display: flex;
@@ -224,6 +225,8 @@
     const filter = root.querySelector("[data-filter]");
     const dialog = root.querySelector("[data-source-dialog]");
     const inputs = { chat: root.querySelector("#ops-chat-input"), search: root.querySelector("#ops-search-input") };
+    const assistantOnly = new URLSearchParams(window.location.search).get("view") === "assistant";
+    const exampleSet = root.querySelector(".example-set");
 
     const cases = {
       revenue: {
@@ -403,6 +406,7 @@
     }
 
     function submit(query, replace = false, example = "") {
+      if (assistantOnly) exampleSet.hidden = true;
       if (replace) {
         thread.replaceChildren();
         filter.value = "all";
@@ -419,6 +423,18 @@
       if (thread.childElementCount > 1) {
         for (const choices of thread.querySelectorAll(".turn:not(:last-child) .choice-set")) choices.hidden = true;
       }
+      renderSearch();
+    }
+
+    function resetConversation() {
+      currentTurn = null;
+      selection = null;
+      thread.replaceChildren(element("p", "输入问题，或从示例开始。", "muted"));
+      inputs.chat.value = "";
+      inputs.search.value = "";
+      filter.value = "all";
+      for (const option of root.querySelectorAll("[data-example]")) option.setAttribute("aria-pressed", "false");
+      if (assistantOnly) exampleSet.hidden = false;
       renderSearch();
     }
 
@@ -474,19 +490,20 @@
         for (const option of group.querySelectorAll("[data-vote]")) option.setAttribute("aria-pressed", String(option === button));
         group.querySelector("[role=status]").textContent = "已记录「" + vote + "」";
       } else if (button.hasAttribute("data-reset")) {
-        currentTurn = null;
-        selection = null;
-        thread.replaceChildren(element("p", "输入问题，或从上面的示例开始。", "muted"));
-        inputs.chat.value = "";
-        inputs.search.value = "";
-        filter.value = "all";
-        for (const option of root.querySelectorAll("[data-example]")) option.setAttribute("aria-pressed", "false");
-        renderSearch();
+        resetConversation();
         inputs.chat.focus();
       }
     });
 
-    submit(examples.ambiguous, true, "ambiguous");
+    if (assistantOnly) {
+      root.querySelector(".review-bar").hidden = true;
+      exampleSet.setAttribute("aria-label", "提问示例");
+      exampleSet.querySelector(".muted").textContent = "提问示例";
+      thread.after(exampleSet);
+      resetConversation();
+    } else {
+      submit(examples.ambiguous, true, "ambiguous");
+    }
   })();
 </script>
 <!-- Preview ends -->
