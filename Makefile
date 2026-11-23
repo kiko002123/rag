@@ -9,9 +9,15 @@ else
 RUBRIC_ARG = --rubric "$(RUBRIC)"
 endif
 
-.PHONY: check test eval-worksheet eval-lint eval-dev eval-finalize compare
+.PHONY: check check-dimension lint-synthetic test eval-worksheet eval-lint eval-dev eval-finalize compare
 
-check: test
+check: check-dimension lint-synthetic test
+
+check-dimension:
+	"$(PYTHON)" -m app.pilot_config
+
+lint-synthetic:
+	"$(PYTHON)" -m eval.datasets lint fixtures/synthetic/judge.yaml eval/datasets/dev-synthetic.yaml
 
 test:
 	"$(PYTHON)" -m unittest discover -s tests
