@@ -5,9 +5,10 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from eval.datasets.schema import CaseType, ID, Issue, State, print_issues
+from eval.provenance import Trace
 
 
 class Shareable(BaseModel):
@@ -29,8 +30,7 @@ class Row(Shareable):
     ] | None
 
 
-class Summary(Shareable):
-    rubric_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+class Summary(Trace):
     runs: list[Annotated[list[Row], Field(min_length=1)]] = Field(min_length=1, max_length=3)
 
 

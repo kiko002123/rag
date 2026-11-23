@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from dataclasses import dataclass
+from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -18,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from eval.datasets.paths import REAL_SUITES, outside_repo, real_rubric
 from eval.datasets.schema import Rubric, load_rubrics, print_issues
 from eval.judges.rule_judge import Action, Evidence, Grade, Reply, judge
+from eval.provenance import Provenance, Trace
 
 
 LEGACY_CONTEXT_LIMIT = 5
@@ -199,7 +201,7 @@ def summary_row(rubric: Rubric, observation: dict, grade: Grade, failures: list[
 
 
 def export(rubrics: list[Rubric], capture_data: dict, reviews: dict) -> tuple[dict, dict, list[tuple[str, str]]]:
-    summary = {"rubric_sha256": capture_data["rubric_sha256"], "runs": []}
+    summary = {**Trace.model_validate(capture_data["trace"]).model_dump(), "runs": []}
     template = {}
     pending = []
     for index, observations in enumerate(capture_data["runs"], start=1):
@@ -242,10 +244,10 @@ def write_summary(path: Path, summary: dict) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def collect(args, paths: OutputPaths, rubrics: list[Rubric], digest: str) -> int:
+def collect(args, paths: OutputPaths, rubrics: list[Rubric], trace: Trace) -> int:
     paths.full.mkdir(mode=0o700, parents=True, exist_ok=False)
     capture_data = {
-        "rubric_sha256": digest,
+        "trace": trace.model_dump(),
         "runs": [[capture(args.base_url, rubric) for rubric in rubrics] for _ in range(args.repeat)],
     }
     summary, template, _ = export(rubrics, capture_data, {})
@@ -260,7 +262,12 @@ def collect(args, paths: OutputPaths, rubrics: list[Rubric], digest: str) -> int
 
 def finalize(paths: OutputPaths, rubrics: list[Rubric], digest: str) -> int:
     capture_data = json.loads(paths.capture.read_bytes())
-    if digest != capture_data["rubric_sha256"]:
+    try:
+        trace = Trace.model_validate(capture_data["trace"])
+    except (KeyError, TypeError, ValidationError):
+        print_issues([("-", "provenance")])
+        return 1
+    if digest != trace.rubric_sha256:
         print_issues([("-", "rubric_sha256")])
         return 1
     reviews = yaml.safe_load(paths.manual.read_bytes())
@@ -282,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     collector = commands.add_parser("collect")
     collector.add_argument("--base-url", default="http://127.0.0.1:18080")
     collector.add_argument("--repeat", type=int, choices=(1, 3), default=1)
+    collector.add_argument("--provenance", type=Path)
     finalizer = commands.add_parser("finalize")
     for command in (collector, finalizer):
         paths = command.add_mutually_exclusive_group(required=True)
@@ -289,6 +297,14 @@ def main(argv: list[str] | None = None) -> int:
         paths.add_argument("--real-suite", choices=REAL_SUITES)
         command.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
+    if args.command == "collect":
+        try:
+            provenance = Provenance.model_validate_json(args.provenance.read_bytes()) if args.provenance else None
+        except (OSError, ValueError):
+            provenance = None
+        if provenance is None:
+            print_issues([("-", "provenance")])
+            return 1
     try:
         rubric_path = real_rubric(args.real_suite) if args.real_suite else args.rubric
         output = outside_repo(args.output) if args.real_suite else args.output
@@ -307,7 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     digest = sha256(data).hexdigest()
     try:
         if args.command == "collect":
-            return collect(args, paths, rubrics, digest)
+            trace = Trace(**provenance.model_dump(), run_date=date.today().isoformat(), rubric_sha256=digest)
+            return collect(args, paths, rubrics, trace)
         return finalize(paths, rubrics, digest)
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError, RecursionError):
         print_issues([("-", "manual" if args.command == "finalize" else "output")])

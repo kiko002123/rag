@@ -10,6 +10,7 @@ from unittest.mock import patch
 import yaml
 
 from scripts import evaluate
+from test_eval_provenance import PROVENANCE
 from test_eval_schema import direct_rubric
 
 
@@ -35,9 +36,11 @@ class CaptureTests(unittest.TestCase):
             root = Path(directory)
             rubric = root / "synthetic.yaml"
             rubric.write_text(yaml.safe_dump([direct_rubric()]), encoding="utf-8")
+            provenance = root / "provenance.json"
+            provenance.write_text(json.dumps(PROVENANCE), encoding="utf-8")
             options = ["--rubric", str(rubric), "--output", str(root)]
             with patch.object(evaluate, "call", side_effect=fake_call) as service:
-                self.assertEqual(evaluate.main(["collect", *options, "--repeat", "3"]), 0)
+                self.assertEqual(evaluate.main(["collect", *options, "--repeat", "3", "--provenance", str(provenance)]), 0)
             self.assertEqual(service.call_count, 9)
             private = root / "full" / "synthetic"
             content = (private / "capture.json").read_text(encoding="utf-8")
@@ -51,6 +54,8 @@ class CaptureTests(unittest.TestCase):
             self.assertNotIn("beacon", summary_text)
             summary = json.loads(summary_text)
             self.assertEqual(summary["rubric_sha256"], sha256(rubric.read_bytes()).hexdigest())
+            self.assertEqual({field: summary[field] for field in PROVENANCE}, PROVENANCE)
+            self.assertRegex(summary["run_date"], r"^\d{4}-\d{2}-\d{2}$")
             self.assertEqual(len(summary["runs"]), 3)
             first = summary["runs"][0][0]
             self.assertIsNone(first["required_points_hit"])
@@ -67,6 +72,8 @@ class CaptureTests(unittest.TestCase):
                 service.assert_not_called()
             finalized = json.loads(public.read_text(encoding="utf-8"))
             self.assertEqual([row[0]["required_points_hit"] for row in finalized["runs"]], [3, 3, 3])
+            self.assertEqual({key: value for key, value in finalized.items() if key != "runs"},
+                             {key: value for key, value in summary.items() if key != "runs"})
 
     def test_multi_turn_uses_original_context_and_final_candidates(self):
         case = direct_rubric()
@@ -96,15 +103,29 @@ class CaptureTests(unittest.TestCase):
             case = direct_rubric()
             rubric = root / "synthetic.yaml"
             rubric.write_text(yaml.safe_dump([case]), encoding="utf-8")
+            provenance = root / "provenance.json"
+            provenance.write_text(json.dumps(PROVENANCE), encoding="utf-8")
             options = ["--rubric", str(rubric), "--output", str(root)]
             with patch.object(evaluate, "call", side_effect=fake_call):
-                self.assertEqual(evaluate.main(["collect", *options]), 0)
+                self.assertEqual(evaluate.main(["collect", *options, "--provenance", str(provenance)]), 0)
             case["note"] = "SYNTHETIC_PRIVATE_NOTE"
             rubric.write_text(yaml.safe_dump([case]), encoding="utf-8")
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 self.assertEqual(evaluate.main(["finalize", *options]), 1)
             self.assertEqual(output.getvalue(), "-\trubric_sha256\n")
+
+    def test_collector_rejects_incomplete_provenance_before_requesting_service(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            provenance = root / "provenance.json"
+            provenance.write_text(json.dumps({"sut_commit": PROVENANCE["sut_commit"]}), encoding="utf-8")
+            options = ["--rubric", str(root / "unused.yaml"), "--output", str(root), "--provenance", str(provenance)]
+            output = io.StringIO()
+            with patch.object(evaluate, "call") as service, contextlib.redirect_stdout(output):
+                self.assertEqual(evaluate.main(["collect", *options]), 1)
+            self.assertEqual(output.getvalue(), "-\tprovenance\n")
+            service.assert_not_called()
 
 
 if __name__ == "__main__":

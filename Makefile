@@ -29,7 +29,7 @@ eval-lint:
 	@"$(PYTHON)" -m eval.datasets lint $(if $(filter dev-real,$(DATASET)),--real-suite "$(SUITE)","$(RUBRIC)")
 
 eval-dev:
-	@"$(PYTHON)" -m scripts.evaluate collect $(RUBRIC_ARG) --base-url "$(BASE_URL)" --output "$(RUN_DIR)" --repeat "$(REPEATS)"
+	@"$(PYTHON)" -m scripts.evaluate collect $(RUBRIC_ARG) --base-url "$(BASE_URL)" --output "$(RUN_DIR)" --repeat "$(REPEATS)" --provenance "$(PROVENANCE)"
 
 eval-finalize:
 	@"$(PYTHON)" -m scripts.evaluate finalize $(RUBRIC_ARG) --output "$(RUN_DIR)"

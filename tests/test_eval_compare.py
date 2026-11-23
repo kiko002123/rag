@@ -1,6 +1,7 @@
 import unittest
 
 from eval.compare import Decisions, Summary, compare
+from test_eval_provenance import PROVENANCE
 
 
 def summary(runs=1, **overrides):
@@ -11,7 +12,9 @@ def summary(runs=1, **overrides):
         "elapsed_ms": 1, "failure_category": None,
         **overrides,
     }
-    return Summary.model_validate({"rubric_sha256": rubric_hash, "runs": [[row] for _ in range(runs)]})
+    return Summary.model_validate({
+        **PROVENANCE, "run_date": "2026-11-23", "rubric_sha256": rubric_hash, "runs": [[row] for _ in range(runs)],
+    })
 
 
 class CompareTests(unittest.TestCase):
