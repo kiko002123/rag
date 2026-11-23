@@ -20,6 +20,9 @@ from eval.datasets.schema import Rubric, load_rubrics, print_issues
 from eval.judges.rule_judge import Action, Evidence, Grade, Reply, judge
 
 
+LEGACY_CONTEXT_LIMIT = 5
+
+
 class LegacySource(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
@@ -113,8 +116,12 @@ def capture(base_url: str, rubric: Rubric) -> dict:
     start = perf_counter()
     messages = [turn.user for turn in rubric.turns]
     retrieval = call(base_url, "/retrieve", {"question": messages[0]}) if len(messages) == 1 else None
-    responses = [call(base_url, "/ask", {"question": message, "context": messages[:index]})
-                 for index, message in enumerate(messages)]
+    responses = []
+    for index, message in enumerate(messages):
+        context = messages[:index]
+        if len(context) > LEGACY_CONTEXT_LIMIT:
+            context = [context[0], *context[-(LEGACY_CONTEXT_LIMIT - 1):]]
+        responses.append(call(base_url, "/ask", {"question": message, "context": context}))
     final = ask_result(responses[-1])
     source_ids = set()
     if final:

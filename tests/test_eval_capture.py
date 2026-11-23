@@ -79,6 +79,17 @@ class CaptureTests(unittest.TestCase):
         })
         self.assertEqual(evaluate.score(evaluate.Rubric.model_validate(case), observation, {}).gold_rank, 1)
 
+    def test_long_conversation_replays_the_legacy_page_context_window(self):
+        case = direct_rubric()
+        case["type"] = "multi_turn"
+        case["turns"].extend({"user": f"Turn {index}"} for index in range(1, 8))
+        with patch.object(evaluate, "call", side_effect=fake_call) as service:
+            evaluate.capture("http://unused", evaluate.Rubric.model_validate(case))
+        final_question = service.call_args_list[-2].args[2]
+        self.assertEqual(final_question, {
+            "question": "Turn 7", "context": [case["turns"][0]["user"], "Turn 3", "Turn 4", "Turn 5", "Turn 6"],
+        })
+
     def test_changed_rubric_requires_new_capture_and_redacts_errors(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
