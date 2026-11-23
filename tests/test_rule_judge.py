@@ -28,6 +28,12 @@ class RuleJudgeTests(unittest.TestCase):
         case["gold"]["legacy_chunk_ids"] = [OTHER.id, RIGHT.id]
         self.assertEqual(self.evaluate(case).gold_rank, 1)
 
+    def test_locator_matches_numbered_nested_headings_without_spaces(self):
+        case = direct_rubric()
+        case["gold"]["locators"][0]["heading_path"] = ["硬件", "指示灯"]
+        hit = Evidence(RIGHT.id, RIGHT.doc, ("一、硬件", "4.1指示灯"), RIGHT.text)
+        self.assertEqual(self.evaluate(case, candidates=(OTHER, hit)).gold_rank, 2)
+
     def test_unknown_or_unavailable_reference_invalidates_action(self):
         self.assertFalse(self.evaluate(fetched=set()).citation_valid)
         grade = self.evaluate(candidates=(OTHER,))

@@ -12,7 +12,7 @@ LEGACY_STATES = {
     "clarify": "clarify",
     "insufficient_evidence": "insufficient",
 }
-HEADING_NUMBER = re.compile(r"^(?:[一二三四五六七八九十]+[、.]|\d+(?:\.\d+)*(?:[、.)]|\s+))\s*")
+HEADING_NUMBER = re.compile(r"^(?:[一二三四五六七八九十]+[、.．]|\d+(?:\.\d+)+[、.)．]?|\d+[、.)．\s]+)\s*")
 # Match explicit identifiers in legacy prose. Unstructured business meaning is reviewed by a person.
 ENTITY = re.compile(
     r"`([^`\r\n]+)`"
