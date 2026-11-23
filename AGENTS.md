@@ -37,3 +37,4 @@
 **交付报告模板**：做了什么（按目录列）；验收命令与输出；评测对比表（基线、本次、差值）；新增与变更的配置项；已知限制；待你决策的问题。
 
 完整指令书见 [docs/spec/kb-platform-spec.md](docs/spec/kb-platform-spec.md)。
+接触真实数据与执行评测前，遵循 [ADR-A](docs/adr/ADR-A-data-boundary-exception.md)、[ADR-B](docs/adr/ADR-B-dataset-separation.md) 和 [ADR-C](docs/adr/ADR-C-evidence-gaps.md)。

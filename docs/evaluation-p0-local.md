@@ -1,100 +1,63 @@
-# P0 阶段二本地运行清单
+# 真实评测本地运行清单
 
-阶段一搭建了判分、脱敏摘要和本地验收入口。阶段二由数据持有人在 Linux 上对标签 `pilot-baseline-e5e9bb8` 运行原题组和扩展题组，每题各三次。判分输入和逐次采集文件保存在仓库外。
+以下命令由资料持有人在本地执行。真实判分输入置于仓库外的 `KB_EVAL_REAL_DIR`，语料和完整采集留在本地。模型访问按已获批准的范围执行。 [数据边界例外](adr/ADR-A-data-boundary-exception.md) · [题集分离](adr/ADR-B-dataset-separation.md) · [知识缺口台账](adr/ADR-C-evidence-gaps.md)
 
-## 1. 准备基线服务和工作目录
+## 1. baseline-historical（18 题，P0 签收门禁）
 
-从含阶段一代码的仓库根目录执行。将三个示例路径替换为本机的私有目录、现有试点部署环境文件和用于复现试点评测的已授权 Word 语料目录。该语料目录应只放本次基线要索引的文档，包括复现扩展组所需的合成案例。
+### 步骤 1 · 分开准备被测服务和评测工具
+
+在 Linux 的项目仓库根目录执行 Bash 命令。将示例路径替换为本机的私有目录、试点部署环境文件和该次历史评测的语料快照。保持私有目录在仓库外，并沿用原评测的语料版本。
 
 ```bash
 P0_REPO="$(git rev-parse --show-toplevel)"
 P0_PRIVATE="/absolute/path/p0-private"
 P0_DEPLOY_ENV="/absolute/path/rag-pilot.env"
-P0_KB_DOCS="/absolute/path/baseline-word-documents"
+P0_HISTORICAL_DOCS="/absolute/path/historical-corpus"
 export KB_EVAL_REAL_DIR="$P0_PRIVATE/dev-real"
 P0_STAMP="$(date +%Y%m%d-%H%M%S)"
-P0_TAG_TREE="$P0_PRIVATE/worktrees/e5e9bb8-$P0_STAMP"
-P0_RUN="$P0_PRIVATE/runs/e5e9bb8-$P0_STAMP"
-P0_PROJECT="rag-p0-baseline-$P0_STAMP"
-P0_PORT=18081
+P0_TOOL_TREE="$P0_PRIVATE/worktrees/tools-$P0_STAMP"
 
 umask 077
-mkdir -p "$KB_EVAL_REAL_DIR" "$P0_RUN" "$(dirname "$P0_TAG_TREE")"
-git -C "$P0_REPO" worktree add --detach "$P0_TAG_TREE" pilot-baseline-e5e9bb8
-git -C "$P0_TAG_TREE" rev-parse --short HEAD
+mkdir -p "$KB_EVAL_REAL_DIR" "$(dirname "$P0_TOOL_TREE")"
+git -C "$P0_REPO" fetch origin refs/heads/master:refs/remotes/origin/master tag pilot-baseline-e5e9bb8
+P0_TOOL_COMMIT="$(git -C "$P0_REPO" rev-parse 'refs/remotes/origin/master^{commit}')"
+git -C "$P0_REPO" worktree add --detach "$P0_TOOL_TREE" "$P0_TOOL_COMMIT"
+test "$(git -C "$P0_TOOL_TREE" rev-parse HEAD)" = "$P0_TOOL_COMMIT"
 ```
 
-最后一行应输出 `e5e9bb8`。如果本地尚无标签，先运行 `git -C "$P0_REPO" fetch origin tag pilot-baseline-e5e9bb8`。使用一个空闲的环回端口启动独立 Compose 项目，确保该服务使用标签中的应用代码。
+评测代码固定为刚从 Gitee 拉取的 `master` 提交。测试服务从独立工作树构建。以下函数也供第 2 节复用。
 
 ```bash
 p0_compose() {
   RAG_HTTP_PORT="$P0_PORT" docker compose \
-    --project-directory "$P0_TAG_TREE" -f "$P0_TAG_TREE/compose.yaml" \
+    --project-directory "$P0_SUT_TREE" -f "$P0_SUT_TREE/compose.yaml" \
     --env-file "$P0_DEPLOY_ENV" -p "$P0_PROJECT" "$@"
 }
 
-p0_compose up -d --build
-curl --fail --silent --show-error --retry 15 --retry-connrefused \
-  "http://127.0.0.1:$P0_PORT/health"
-P0_RUNNER_IMAGE="$(p0_compose images -q app)"
+p0_start() {
+  P0_SUT_COMMIT="$1"
+  P0_KB_DOCS="$2"
+  P0_PORT="$3"
+  P0_PROJECT="$4"
+  P0_SUT_TREE="$P0_PRIVATE/worktrees/$P0_PROJECT"
+  P0_RUN="$P0_PRIVATE/runs/$P0_PROJECT"
+  mkdir -p "$P0_RUN" || return 1
+  git -C "$P0_REPO" worktree add --detach "$P0_SUT_TREE" "$P0_SUT_COMMIT" || return 1
+  test "$(git -C "$P0_SUT_TREE" rev-parse HEAD)" = "$P0_SUT_COMMIT" || return 1
+  p0_compose up -d --build || return 1
+  curl --fail --silent --show-error --retry 15 --retry-connrefused \
+    "http://127.0.0.1:$P0_PORT/health" || return 1
+  P0_RUNNER_IMAGE="$(p0_compose images -q app)" || return 1
+  test -n "$P0_RUNNER_IMAGE"
+}
 
 p0_eval() {
-  docker run --rm --network host --user "$(id -u):$(id -g)" \
-    -e KB_EVAL_REAL_DIR=/rubrics \
-    -v "$P0_REPO:/runner:ro" -v "$KB_EVAL_REAL_DIR:/rubrics" -v "$P0_RUN:/runs" \
+  docker run --rm -i --network host --user "$(id -u):$(id -g)" \
+    -e TZ=Asia/Shanghai -e KB_EVAL_REAL_DIR=/rubrics \
+    -v "$P0_TOOL_TREE:/runner:ro" -v "$KB_EVAL_REAL_DIR:/rubrics" -v "$P0_RUN:/runs" \
     -w /runner "$P0_RUNNER_IMAGE" python "$@"
 }
-```
 
-`p0_eval` 使用已构建镜像中的 Python 和依赖，从当前仓库加载阶段一的评测脚本。评测请求发往标签启动的服务。本机已有 GNU Make 和安装了仓库依赖的 Python 时，以下每步也给出了对应 `make` 命令。
-
-## 2. 生成并填写空白标注表
-
-```bash
-p0_eval -m eval.datasets worksheet --output /rubrics/original.yaml 1 2 3 4 5 6 7 8 9
-p0_eval -m eval.datasets worksheet --output /rubrics/expanded.yaml 1 2 3 4 5 6 7 8 9
-```
-
-有 GNU Make 的等效入口如下。
-
-```bash
-make eval-worksheet OUTPUT="$KB_EVAL_REAL_DIR/original.yaml" IDS='1 2 3 4 5 6 7 8 9'
-make eval-worksheet OUTPUT="$KB_EVAL_REAL_DIR/expanded.yaml" IDS='1 2 3 4 5 6 7 8 9'
-```
-
-每题一条，用两个文件各自的历史题号。原题组依据 [原题评测设计](evaluation-pilot.md)，扩展题组依据 [扩展评测设计](evaluation-expansion.md)。先根据来源文档填好口径，再看系统输出。按第 17 章由另一位熟悉业务的人抽检 30%，分歧写入 `note`。
-
-| 字段 | 要填写的内容 |
-| --- | --- |
-| `id`、`type`、`turns` | 保留题号与每轮提问原话。题型从 `direct`、`clarify`、`insufficient`、`similar_confusion`、`multi_turn` 选取。每轮用一个 `user` 条目 |
-| `expected_state` | `answer`、`clarify` 或 `insufficient` |
-| `gold` | 填文档编号和标题路径。文档编号为数字时加引号。有多个正确出处则逐条列出。`legacy_chunk_ids` 可补填已知旧片段 UUID 用于 P0。确实没有定位符的追问或依据不足题可将 `locators` 设为 `[]` |
-| `required_points` | 3–6 个独立要点，每个填写 `id`、`kind`、`text`、`check`。`kind` 为 `action`、`applicability`、`interpretation`、`escalation` 或 `clarify_option`。`keywords` 填 1–3 个 `all_of` 组，每组的 `any_of` 是同义词列表。`manual` 可删去 `all_of` 或填 `[]` |
-| `applicability`、`forbidden` | 分别写适用条件和禁止项。相似案例题必须填写 `must_not_apply`。禁止项填写 `kind` 和 `text`，能直接按关键词判的可加 `check: keywords` 与 `all_of` |
-| `clarify`、`insufficient` | 对应预期状态填写 `must_cover`、`must_not_ask` 或 `must_say_missing`。其余情况保留 `null`。核对第 17.3 节列出的两个防退步要点 |
-| `annotator`、`date`、`note` | 标注人、日期和裁决备注。无备注时写 `''` |
-
-## 3. 运行校验
-
-```bash
-p0_eval -m eval.datasets lint --real-suite original
-p0_eval -m eval.datasets lint --real-suite expanded
-```
-
-有 GNU Make 的等效入口如下。
-
-```bash
-make eval-lint DATASET=dev-real SUITE=original
-make eval-lint DATASET=dev-real SUITE=expanded
-```
-
-退出码 `0` 表示通过。退出码非零时，每行显示题号和字段名，以制表符分隔。`-` 表示问题发生在文件或结构层级。列表下标从 `0` 开始，例如 `4    required_points.0.all_of.0.any_of` 指向第 `4` 题、第一个必答点的第一个关键词组。修复后重跑同一条命令。
-
-## 4. 导入试点语料并采集两组基线
-
-在同一个标签服务里准备需要复现的来源文档。挂载的语料目录使用只读访问。`p0_ingest` 退出码为 `0` 后再采集。
-
-```bash
 p0_ingest() {
   local p0_doc p0_count=0
   for p0_doc in "$P0_KB_DOCS"/*.docx; do
@@ -105,44 +68,158 @@ p0_ingest() {
   done
   test "$p0_count" -gt 0
 }
+
+p0_provenance() (
+  set -o pipefail
+  p0_compose config --format json | p0_eval -m eval.provenance \
+    --sut-commit "$P0_SUT_COMMIT" --eval-tool-commit "$P0_TOOL_COMMIT" > "$P0_RUN/provenance.json"
+)
+```
+
+从 `pilot-baseline-e5e9bb8` 解析提交并核对完整 SHA。以下命令退出码为 `0` 后再继续。
+
+```bash
+P0_BASELINE_COMMIT="$(git -C "$P0_REPO" rev-parse 'refs/tags/pilot-baseline-e5e9bb8^{commit}')"
+test "$P0_BASELINE_COMMIT" = e5e9bb8a7872b30bcd25ad9fb014b51c40a7e0f0 &&
+  p0_start "$P0_BASELINE_COMMIT" "$P0_HISTORICAL_DOCS" 18081 "rag-p0-baseline-$P0_STAMP"
+```
+
+`p0_eval` 从 `master` 工作树加载脚本，借用已构建镜像的 Python 和依赖。发给被测服务的请求走该服务的环回端口。
+
+### 步骤 2 · 填原题组和扩展题组并校验
+
+生成或复用本地 `original.yaml` 和 `expanded.yaml`。空表命令遇到同名文件会退出，保留现有标注。
+
+```bash
+p0_eval -m eval.datasets worksheet --output /rubrics/original.yaml 1 2 3 4 5 6 7 8 9
+p0_eval -m eval.datasets worksheet --output /rubrics/expanded.yaml 1 2 3 4 5 6 7 8 9
+```
+
+原题组 9 题按原评测设计标注，扩展题组 9 题按扩展评测设计标注。各文件保留各自题号。先根据来源标注，再看系统输出，按第 17 章完成抽检。 [原题评测设计](evaluation-pilot.md) · [扩展评测设计](evaluation-expansion.md) · [判分规范](spec/kb-platform-spec.md#17-判分规范评测数据怎么写)
+
+| 字段 | 填写内容 |
+| --- | --- |
+| `id`、`type`、`turns` | 题号、题型及用 `user` 逐轮填写的题面。题型为 `direct`、`clarify`、`insufficient`、`similar_confusion`、`multi_turn` |
+| `expected_state` | `answer`、`clarify` 或 `insufficient` |
+| `gold` | `locators` 的文档编号和标题路径。数字文档编号加引号。已知旧片段 UUID 可填入 `legacy_chunk_ids` |
+| `required_points` | 3–6 个要点，每点填写 `id`、`kind`、`text`、`check`。`keywords` 用 `all_of` 和 `any_of`，`manual` 留待人工判定 |
+| `applicability`、`forbidden` | 填适用条件和禁止项。相似案例题填写 `must_not_apply` |
+| `clarify`、`insufficient` | 按预期状态填写 `must_cover`、`must_not_ask` 或 `must_say_missing`。其余可保留 `null` |
+| `annotator`、`date`、`note` | 标注人、日期和裁决备注。无备注时填 `''` |
+
+```bash
+p0_eval -m eval.datasets lint --real-suite original
+p0_eval -m eval.datasets lint --real-suite expanded
+```
+
+有 GNU Make 和相应 Python 依赖时，从评测工具工作树执行等效命令。
+
+```bash
+make -C "$P0_TOOL_TREE" eval-lint DATASET=baseline-historical SUITE=original
+make -C "$P0_TOOL_TREE" eval-lint DATASET=baseline-historical SUITE=expanded
+```
+
+校验退出码 `0` 表示通过。报错以制表符分隔题号和字段，`-` 表示文件或整体结构层级，列表下标从 `0` 开始。
+
+### 步骤 3 · 导入、记录追溯信息并各跑三次
+
+```bash
 p0_ingest
+p0_provenance
 ```
+
+确认两条命令成功，再采集每组的三次结果。采集报错只显示题号和字段名，失败记录留在本地。
 
 ```bash
-p0_eval -m scripts.evaluate collect --real-suite original --output /runs --repeat 3 \
-  --base-url "http://127.0.0.1:$P0_PORT"
-p0_eval -m scripts.evaluate collect --real-suite expanded --output /runs --repeat 3 \
-  --base-url "http://127.0.0.1:$P0_PORT"
+p0_eval -m scripts.evaluate collect --real-suite original \
+  --base-url "http://127.0.0.1:$P0_PORT" --output /runs --repeat 3 \
+  --provenance /runs/provenance.json
+p0_eval -m scripts.evaluate collect --real-suite expanded \
+  --base-url "http://127.0.0.1:$P0_PORT" --output /runs --repeat 3 \
+  --provenance /runs/provenance.json
 ```
 
-有 GNU Make 的等效采集命令如下。
+摘要包含 `sut_commit`、`eval_tool_commit`、`config_sha256`、`embedding_model`、`generation_model`、`run_date` 和 `rubric_sha256`。配置哈希是展开后的 app/db 非秘密环境变量、镜像、构建参数、命令、入口和健康检查的规范化 SHA-256。摘要标识为 `dataset: baseline-historical`，`suite` 分别为 `original` 和 `expanded`。
 
-```bash
-make eval-dev DATASET=dev-real SUITE=original RUN_DIR="$P0_RUN" REPEATS=3 BASE_URL="http://127.0.0.1:$P0_PORT"
-make eval-dev DATASET=dev-real SUITE=expanded RUN_DIR="$P0_RUN" REPEATS=3 BASE_URL="http://127.0.0.1:$P0_PORT"
-```
+### 步骤 4 · 完成待判项目并交接
 
-采集退出码 `0` 表示请求成功。若报错，保留此次运行目录并检查对应题号和字段。部署或连接问题修复后，使用新目录重新采集。每题三次对应 `summary` 中的三个 `runs`。判分输入变更后，保留已有运行目录并建立新基线。
-
-## 5. 完成人工判分并回传摘要
-
-本地打开 `$P0_RUN/full/original/` 和 `$P0_RUN/full/expanded/` 中的 `capture.json` 与 `manual.yaml`。待判表按「第几次运行 → 题号 → 字段」列出。把 `null` 改为布尔值 `true` 或 `false`。必答点、适用条件、追问和缺失材料按是否达到该项要求填写。`checks.N.supported` 按引用能否支撑该动作填写。`forbidden.N` 在遵守禁止项时填 `true`，发现违规时填 `false`。
+按 `$P0_RUN/full/original/` 和 `$P0_RUN/full/expanded/` 内的采集，在各自 `manual.yaml` 里逐次把 `null` 填成 `true` 或 `false`。`checks.N.supported` 按引用能否支撑相应动作填写，`forbidden.N` 按是否遵守禁止项填写。
 
 ```bash
 p0_eval -m scripts.evaluate finalize --real-suite original --output /runs
 p0_eval -m scripts.evaluate finalize --real-suite expanded --output /runs
 ```
 
-有 GNU Make 的等效入口如下。
+- **回传** `$P0_RUN/summary/original.json` 和 `$P0_RUN/summary/expanded.json`。
+- **留在本地** 判分输入、`full/`、待判表、`provenance.json`、来源文档与部署环境文件。
+
+第 002 轮对照仅作历史参考。报告中须注明外部模型可能已经变化。P0 对比与签收在收到这两份摘要之后进行。
+
+## 2. dev-real-v2（9 题，P1 起独立回归）
+
+### 步骤 1 · 准备独立运行和标注
+
+从 P1 起，由资料持有人使用获准的目标服务提交和语料。复用第 1 节的 Bash 函数和从 `master` 准备评测工具的步骤，设置单独的提交、语料快照、项目名及端口。
 
 ```bash
-make eval-finalize DATASET=dev-real SUITE=original RUN_DIR="$P0_RUN"
-make eval-finalize DATASET=dev-real SUITE=expanded RUN_DIR="$P0_RUN"
+P1_SUT_REF="REPLACE_WITH_P1_COMMIT_OR_TAG"
+P1_KB_DOCS="/absolute/path/v2-corpus"
+P1_SUT_COMMIT="$(git -C "$P0_REPO" rev-parse "$P1_SUT_REF^{commit}")"
+test -n "$P1_SUT_COMMIT" &&
+  p0_start "$P1_SUT_COMMIT" "$P1_KB_DOCS" 18082 "rag-p1-v2-$P0_STAMP"
 ```
 
-完成后只回传这两份文件：
+生成或复用 `$KB_EVAL_REAL_DIR/dev-real-v2.yaml`。
 
-- `$P0_RUN/summary/original.json`
-- `$P0_RUN/summary/expanded.json`
+```bash
+p0_eval -m eval.datasets worksheet --output /rubrics/dev-real-v2.yaml 1 2 3 4 5 6 7 8 9
+```
 
-`full/`、`manual.yaml`、`dev-real/`、来源文档及部署环境文件均留在本地。两份摘要用于对照第 002 轮历史结果、核对三次名次一致性和报告 flaky 题。P0 签收与交付报告在摘要核验之后完成。
+填写 `id`、`type`、`turns`、`expected_state`、`gold`、`required_points`、`applicability`、`forbidden`，按状态填写 `clarify` 或 `insufficient`，再填写 `annotator`、`date` 与 `note`。现场口径缺少可定位出处时，由资料持有人在对应必答点标记 `evidence: missing`。该点排除在命中数、总数和人工待判项目之外。
+
+资料持有人在主仓库的 `$P0_REPO/eval/gaps.yaml` 本地登记必答点、所属案例、口径来源、确认时间及处理方式。处理方式为补案例修订或放弃。案例由资料持有人按版本流程修订和重新导入，之后再启用对应要点。 [知识缺口台账](adr/ADR-C-evidence-gaps.md)
+
+### 步骤 2 · 单独校验并跑三次
+
+```bash
+p0_eval -m eval.datasets lint --real-suite dev-real-v2
+```
+
+有 GNU Make 和相应 Python 依赖时可执行等效命令。
+
+```bash
+make -C "$P0_TOOL_TREE" eval-lint DATASET=dev-real-v2
+```
+
+在校验、导入和追溯信息生成均成功后，从 v2 的独立运行目录采集三次。
+
+```bash
+p0_ingest
+p0_provenance
+p0_eval -m scripts.evaluate collect --real-suite dev-real-v2 \
+  --base-url "http://127.0.0.1:$P0_PORT" --output /runs --repeat 3 \
+  --provenance /runs/provenance.json
+```
+
+### 步骤 3 · 完成人工判分并交接
+
+本地完成 `$P0_RUN/full/dev-real-v2/manual.yaml`，再写出 v2 的最终摘要。
+
+```bash
+p0_eval -m scripts.evaluate finalize --real-suite dev-real-v2 --output /runs
+```
+
+- **回传** `$P0_RUN/summary/dev-real-v2.json`，登记为 `dataset: dev-real-v2` 的独立回归结果。
+- **留在本地** v2 判分输入、`full/`、待判表、`provenance.json`、来源文档、部署环境文件和 `eval/gaps.yaml`。
+
+v2 成绩单独统计。P0 的 `compare` 入口会拒绝该题集。 [题集分离](adr/ADR-B-dataset-separation.md)
+
+### 仓库卫生检查
+
+在主仓库根目录执行。词表由资料持有人保存在仓库外，以 UTF-8 文本逐行登记。扫描覆盖 `origin` 所有已公布引用的可达提交，以及当前工作区已跟踪和未忽略的新文件。`WORKTREE` 行表示当前工作区。匹配成功的输出只有提交号或工作区标识、文件路径两列。
+
+```bash
+export KB_SCAN_WORDLIST="/absolute/path/repository-scan-words.txt"
+make scan
+make check SCAN=1
+```
