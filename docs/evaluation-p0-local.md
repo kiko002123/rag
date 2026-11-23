@@ -4,7 +4,18 @@
 
 ## 1. baseline-historical（18 题，P0 签收门禁）
 
-### 步骤 1 · 分开准备被测服务和评测工具
+### 步骤 1 · 在 Windows 用自然语言确认业务口径
+
+在资源管理器中打开项目仓库的 `scripts` 文件夹，双击 [open-baseline-annotation.cmd](../scripts/open-baseline-annotation.cmd)。本地页面会按题组带出历史题面和判分参考。原题组按原评测设计标注，扩展题组按扩展评测设计标注，分别保留各自题号。 [原题评测设计](evaluation-pilot.md) · [扩展评测设计](evaluation-expansion.md) · [判分规范](spec/kb-platform-spec.md#17-判分规范评测数据怎么写)
+
+1. 选题组和题号，读原题和参考，选择你希望助手采用的答法。
+2. 用自己的话写每个必答点，并填写对应出处。已在 Word 或文本中整理的要点可以批量粘贴。需要区分适用条件、禁项和后续轮次时，展开其他判分要求。
+3. 填写本组标注人，确认日期与裁决备注。可以随时保存草稿。按第 17 章完成抽检。
+4. 点击「检查并生成本组文件」。需要补充的内容按题号和字段显示。通过后，工具在页面显示的目录自动保存 `original.yaml` 或 `expanded.yaml`。若你选择替换已有文件，工具会先留备份。
+
+标注页使用本机运行环境，在 `127.0.0.1` 上打开。工具以你明确填写的内容生成评测文件。已有明确关键词规则时，可以在要点中写出词组，其余要点列入人工判分。草稿、标注和备份留在本机私有目录。Windows 默认目录为 `D:\Aiops\p0-private\dev-real`，已有 `KB_EVAL_REAL_DIR` 时沿用该目录。
+
+### 步骤 2 · 分开准备被测服务和评测工具
 
 在 Linux 的项目仓库根目录执行 Bash 命令。将示例路径替换为本机的私有目录、试点部署环境文件和该次历史评测的语料快照。保持私有目录在仓库外，并沿用原评测的语料版本。
 
@@ -86,26 +97,9 @@ test "$P0_BASELINE_COMMIT" = e5e9bb8a7872b30bcd25ad9fb014b51c40a7e0f0 &&
 
 `p0_eval` 从 `master` 工作树加载脚本，借用已构建镜像的 Python 和依赖。发给被测服务的请求走该服务的环回端口。
 
-### 步骤 2 · 填原题组和扩展题组并校验
+### 步骤 3 · 校验生成的两组文件
 
-生成或复用本地 `original.yaml` 和 `expanded.yaml`。空表命令遇到同名文件会退出，保留现有标注。
-
-```bash
-p0_eval -m eval.datasets worksheet --output /rubrics/original.yaml 1 2 3 4 5 6 7 8 9
-p0_eval -m eval.datasets worksheet --output /rubrics/expanded.yaml 1 2 3 4 5 6 7 8 9
-```
-
-原题组 9 题按原评测设计标注，扩展题组 9 题按扩展评测设计标注。各文件保留各自题号。先根据来源标注，再看系统输出，按第 17 章完成抽检。 [原题评测设计](evaluation-pilot.md) · [扩展评测设计](evaluation-expansion.md) · [判分规范](spec/kb-platform-spec.md#17-判分规范评测数据怎么写)
-
-| 字段 | 填写内容 |
-| --- | --- |
-| `id`、`type`、`turns` | 题号、题型及用 `user` 逐轮填写的题面。题型为 `direct`、`clarify`、`insufficient`、`similar_confusion`、`multi_turn` |
-| `expected_state` | `answer`、`clarify` 或 `insufficient` |
-| `gold` | `locators` 的文档编号和标题路径。数字文档编号加引号。已知旧片段 UUID 可填入 `legacy_chunk_ids` |
-| `required_points` | 3–6 个要点，每点填写 `id`、`kind`、`text`、`check`。`keywords` 用 `all_of` 和 `any_of`，`manual` 留待人工判定 |
-| `applicability`、`forbidden` | 填适用条件和禁止项。相似案例题填写 `must_not_apply` |
-| `clarify`、`insufficient` | 按预期状态填写 `must_cover`、`must_not_ask` 或 `must_say_missing`。其余可保留 `null` |
-| `annotator`、`date`、`note` | 标注人、日期和裁决备注。无备注时填 `''` |
+在按数据边界准备好的评测机上，将生成的 `original.yaml` 与 `expanded.yaml` 放在 `KB_EVAL_REAL_DIR`。按下面的命令复核两组各 9 条记录。
 
 ```bash
 p0_eval -m eval.datasets lint --real-suite original
@@ -121,7 +115,7 @@ make -C "$P0_TOOL_TREE" eval-lint DATASET=baseline-historical SUITE=expanded
 
 校验退出码 `0` 表示通过。报错以制表符分隔题号和字段，`-` 表示文件或整体结构层级，列表下标从 `0` 开始。
 
-### 步骤 3 · 导入、记录追溯信息并各跑三次
+### 步骤 4 · 导入、记录追溯信息并各跑三次
 
 ```bash
 p0_ingest
@@ -141,7 +135,7 @@ p0_eval -m scripts.evaluate collect --real-suite expanded \
 
 摘要包含 `sut_commit`、`eval_tool_commit`、`config_sha256`、`embedding_model`、`generation_model`、`run_date` 和 `rubric_sha256`。配置哈希是展开后的 app/db 非秘密环境变量、镜像、构建参数、命令、入口和健康检查的规范化 SHA-256。摘要标识为 `dataset: baseline-historical`，`suite` 分别为 `original` 和 `expanded`。
 
-### 步骤 4 · 完成待判项目并交接
+### 步骤 5 · 完成待判项目并交接
 
 按 `$P0_RUN/full/original/` 和 `$P0_RUN/full/expanded/` 内的采集，在各自 `manual.yaml` 里逐次把 `null` 填成 `true` 或 `false`。`checks.N.supported` 按引用能否支撑相应动作填写，`forbidden.N` 按是否遵守禁止项填写。
 

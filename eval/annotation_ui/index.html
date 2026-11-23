@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="annotation-token" content="__SESSION_TOKEN__">
+  <title>历史基线标注</title>
+  <link rel="stylesheet" href="/assets/annotation.css">
+  <script defer src="/assets/annotation.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h1>评测标注</h1>
+      <p class="subtle">运维知识库 · P0 历史基线</p>
+      <nav class="suites" aria-label="题组">
+        <button type="button" data-suite="original">原题组</button>
+        <button type="button" data-suite="expanded">扩展题组</button>
+      </nav>
+      <div class="case-heading">
+        <h2>题号</h2>
+        <span id="progress" class="subtle"></span>
+      </div>
+      <nav id="case-list" class="case-list" aria-label="题号"></nav>
+      <footer class="sidebar-footer">数据仅在本机保存</footer>
+    </aside>
+    <main>
+      <header class="page-header">
+        <div>
+          <p id="suite-label" class="subtle">正在加载</p>
+          <h2 id="case-label">历史基线标注</h2>
+        </div>
+        <div class="actions">
+          <button id="save-draft" type="button" class="secondary" disabled>保存草稿</button>
+          <button id="export" type="button" class="primary" disabled>检查并生成本组文件</button>
+        </div>
+      </header>
+      <p id="status" class="status" role="status" aria-live="polite">正在读取本机历史评测设计。</p>
+      <div id="editor" hidden>
+        <section class="reference card" aria-label="历史题面与参考">
+          <h3>原题</h3>
+          <p id="question" class="reference-text"></p>
+          <details open>
+            <summary>历史判分参考</summary>
+            <dl id="reference-details"></dl>
+          </details>
+        </section>
+
+        <section class="card annotation" aria-labelledby="annotation-title">
+          <h3 id="annotation-title">你的业务判断</h3>
+          <fieldset class="answer-state">
+            <legend>这题希望怎么回答</legend>
+            <label><input type="radio" name="state" value="answer"><span>给核对步骤</span></label>
+            <label><input type="radio" name="state" value="clarify"><span>先问清情况</span></label>
+            <label><input type="radio" name="state" value="insufficient"><span>说明依据不足</span></label>
+          </fieldset>
+
+          <label class="field">
+            <span id="points-label">回答里必须说清的要点</span>
+            <textarea data-field="points" id="points" rows="5" placeholder="按平时指导新人的说法写，每行一点。可以直接粘贴写好的文字。"></textarea>
+            <small>按历史要求填写 3–6 条。没有明确关键词的要点由你人工判断。</small>
+          </label>
+
+          <fieldset class="source-field">
+            <legend>正确出处</legend>
+            <div id="sources"></div>
+            <button type="button" id="add-source" class="secondary">再加一处</button>
+          </fieldset>
+
+          <label id="missing-field" class="field" hidden>
+            <span>必须让新人补哪些材料</span>
+            <textarea data-field="missing" id="missing" rows="2"></textarea>
+          </label>
+          <label id="known-field" class="field" hidden>
+            <span>哪些信息已给出，毋须再问</span>
+            <textarea data-field="known" id="known" rows="2"></textarea>
+          </label>
+
+          <details class="extra">
+            <summary>适用条件和其他判分要求</summary>
+            <div class="form-pair">
+              <label class="field">
+                <span>什么情况下适用</span>
+                <textarea data-field="applicability" id="applicability" rows="2"></textarea>
+              </label>
+              <label class="field">
+                <span>哪些建议不应出现</span>
+                <textarea data-field="forbidden" id="forbidden" rows="2"></textarea>
+              </label>
+            </div>
+            <label class="check-option"><input type="checkbox" data-field="similar">这道题要区分容易混淆的相似案例</label>
+            <label class="field">
+              <span>哪些相似场景不适用</span>
+              <textarea data-field="exclusions" id="exclusions" rows="2"></textarea>
+            </label>
+            <div class="form-pair">
+              <label class="field">
+                <span>原题的后续轮次（多轮题）</span>
+                <textarea data-field="followups" id="followups" rows="2"></textarea>
+                <small>保留历史原话，每轮一行。</small>
+              </label>
+              <label class="field">
+                <span>旧片段编号（已知时填写）</span>
+                <textarea data-field="legacy_ids" id="legacy_ids" rows="2"></textarea>
+              </label>
+            </div>
+            <label class="field">
+              <span>本题裁决备注</span>
+              <textarea data-field="note" id="note" rows="2"></textarea>
+            </label>
+            <p class="subtle keyword-note">已有关键词规则时，可在句尾加「【关键词：同义词甲、同义词乙；另一组词】」。这类要点请用「核对：」「适用：」「判断：」「交接：」或「追问：」开头标出用途。</p>
+          </details>
+        </section>
+
+        <details class="card bulk">
+          <summary>批量粘贴已写好的必答点</summary>
+          <label class="field">
+            <span>每题请用单独一行写「第 1 题」作为开头，再逐行写要点</span>
+            <textarea id="bulk-text" rows="5"></textarea>
+          </label>
+          <button id="import-points" type="button" class="secondary">填入本组空白题目</button>
+        </details>
+
+        <section class="card owner" aria-label="本组标注信息">
+          <label class="field">
+            <span>标注人</span>
+            <input type="text" id="annotator" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>标注日期</span>
+            <input type="date" id="date">
+          </label>
+        </section>
+        <section id="issues" class="card issues" hidden aria-live="polite">
+          <h3>还需确认</h3>
+          <ul id="issue-list"></ul>
+        </section>
+        <p id="output-directory" class="output-directory"></p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
