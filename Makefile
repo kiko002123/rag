@@ -12,9 +12,12 @@ RUBRIC_ARG = --rubric "$(RUBRIC)"
 LINT_ARG = "$(RUBRIC)"
 endif
 
-.PHONY: check check-dimension lint-synthetic test eval-worksheet eval-lint eval-dev eval-finalize compare
+.PHONY: check check-dimension lint-synthetic test eval-worksheet eval-lint eval-dev eval-finalize compare scan
 
 check: check-dimension lint-synthetic test
+ifeq ($(SCAN),1)
+check: scan
+endif
 
 check-dimension:
 	"$(PYTHON)" -m app.pilot_config
@@ -39,3 +42,6 @@ eval-finalize:
 
 compare:
 	@"$(PYTHON)" -m eval.compare --baseline "$(BASELINE)" --current "$(CURRENT)"
+
+scan:
+	@"$(PYTHON)" -m scripts.scan_repository
