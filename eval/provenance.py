@@ -8,7 +8,9 @@ from datetime import date
 from hashlib import sha256
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator, model_validator
+
+from eval.datasets.paths import DatasetName, HistoricalSuite
 
 
 Commit = Annotated[str, StringConstraints(pattern=r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")]
@@ -30,12 +32,20 @@ class Provenance(BaseModel):
 class Trace(Provenance):
     run_date: Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
     rubric_sha256: Digest
+    dataset: DatasetName
+    suite: HistoricalSuite | None
 
     @field_validator("run_date")
     @classmethod
     def validate_run_date(cls, value: str) -> str:
         date.fromisoformat(value)
         return value
+
+    @model_validator(mode="after")
+    def validate_suite(self):
+        if (self.dataset == "baseline-historical") != (self.suite is not None):
+            raise ValueError("A historical dataset requires its original or expanded suite")
+        return self
 
 
 def public_settings(settings: dict) -> dict:

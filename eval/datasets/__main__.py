@@ -5,14 +5,16 @@ import yaml
 
 from eval.datasets.schema import case_id, load_rubrics, print_issues
 from eval.datasets.schema import worksheet as blank_worksheet
-from eval.datasets.paths import REAL_SUITES, real_rubric
+from eval.datasets.paths import REAL_SUITE_SIZE, REAL_SUITES, real_rubric
 
 
-def lint(paths: list[Path]) -> int:
+def lint(paths: list[Path], *, real_suite: str | None = None) -> int:
     issues = []
     for path in paths:
         try:
-            _, file_issues = load_rubrics(path.read_bytes())
+            rubrics, file_issues = load_rubrics(path.read_bytes(), allow_missing_evidence=real_suite == "dev-real-v2")
+            if real_suite and not file_issues and len(rubrics) != REAL_SUITE_SIZE:
+                file_issues = [("-", "dataset")]
         except (ValueError, OSError):
             file_issues = [("-", "dataset")]
         issues.extend(file_issues)
@@ -51,7 +53,7 @@ def main() -> int:
     if args.command == "lint":
         if args.real_suite and not args.paths:
             try:
-                return lint([real_rubric(args.real_suite)])
+                return lint([real_rubric(args.real_suite)], real_suite=args.real_suite)
             except (ValueError, OSError, RuntimeError):
                 print_issues([("-", "KB_EVAL_REAL_DIR")])
                 return 1

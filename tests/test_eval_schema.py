@@ -5,7 +5,7 @@ from copy import deepcopy
 
 import yaml
 
-from eval.datasets.schema import load_rubrics, print_issues, worksheet
+from eval.datasets.schema import Rubric, invalid_fields, load_rubrics, print_issues, worksheet
 
 
 def direct_rubric():
@@ -35,6 +35,12 @@ def rubrics(*cases):
 
 
 class RubricSchemaTests(unittest.TestCase):
+    def test_only_v2_lint_accepts_the_missing_evidence_marker(self):
+        rubric = Rubric.model_validate(direct_rubric())
+        rubric.required_points[0] = rubric.required_points[0].model_copy(update={"evidence": "missing"})
+        self.assertIn("required_points.0.evidence", invalid_fields(rubric))
+        self.assertEqual(invalid_fields(rubric, allow_missing_evidence=True), [])
+
     def test_valid_direct_rubric_accepts_optional_legacy_ids(self):
         cases, issues = rubrics(direct_rubric())
         self.assertEqual(issues, [])

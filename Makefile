@@ -3,10 +3,13 @@ BASE_URL ?= http://127.0.0.1:18080
 REPEATS ?= 1
 RUBRIC ?= eval/datasets/dev-synthetic.yaml
 
-ifeq ($(DATASET),dev-real)
-RUBRIC_ARG = --real-suite "$(SUITE)"
+ifneq ($(filter baseline-historical dev-real dev-real-v2,$(DATASET)),)
+REAL_SUITE = $(if $(filter dev-real-v2,$(DATASET)),dev-real-v2,$(SUITE))
+RUBRIC_ARG = --real-suite "$(REAL_SUITE)"
+LINT_ARG = $(RUBRIC_ARG)
 else
 RUBRIC_ARG = --rubric "$(RUBRIC)"
+LINT_ARG = "$(RUBRIC)"
 endif
 
 .PHONY: check check-dimension lint-synthetic test eval-worksheet eval-lint eval-dev eval-finalize compare
@@ -26,7 +29,7 @@ eval-worksheet:
 	@"$(PYTHON)" -m eval.datasets worksheet --output "$(OUTPUT)" $(IDS)
 
 eval-lint:
-	@"$(PYTHON)" -m eval.datasets lint $(if $(filter dev-real,$(DATASET)),--real-suite "$(SUITE)","$(RUBRIC)")
+	@"$(PYTHON)" -m eval.datasets lint $(LINT_ARG)
 
 eval-dev:
 	@"$(PYTHON)" -m scripts.evaluate collect $(RUBRIC_ARG) --base-url "$(BASE_URL)" --output "$(RUN_DIR)" --repeat "$(REPEATS)" --provenance "$(PROVENANCE)"

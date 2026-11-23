@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from eval.datasets.paths import PILOT_BASELINE_COMMIT
 from eval.datasets.schema import CaseType, ID, Issue, State, print_issues
 from eval.provenance import Trace
 
@@ -23,7 +24,7 @@ class Row(Shareable):
     gold_rank: int | None = Field(ge=1)
     citation_valid: bool | None
     required_points_hit: int | None = Field(ge=0)
-    required_points_total: int = Field(ge=3, le=6)
+    required_points_total: int = Field(ge=0, le=6)
     elapsed_ms: int = Field(ge=0)
     failure_category: Literal[
         "parsing", "chunking", "retrieval", "reranking", "generation", "citation", "missing_material",
@@ -54,6 +55,8 @@ def complete_rows(summary: Summary) -> tuple[dict[str, list[Row]], list[Issue]]:
                 issues.append((row.id, "actual_state"))
             if row.citation_valid is None:
                 issues.append((row.id, "citation_valid"))
+            if row.required_points_total < 3:
+                issues.append((row.id, "required_points_total"))
             if row.required_points_hit is None or row.required_points_hit > row.required_points_total:
                 issues.append((row.id, "required_points_hit"))
     return entries, issues
@@ -81,6 +84,12 @@ def regressions(reference: list[Row], current: Row) -> list[str]:
 
 
 def compare(baseline: Summary, current: Summary, decisions: Decisions | None = None) -> list[Issue]:
+    if baseline.dataset == "dev-real-v2" or baseline.dataset != current.dataset:
+        return [("-", "dataset")]
+    if baseline.suite != current.suite:
+        return [("-", "suite")]
+    if baseline.dataset == "baseline-historical" and baseline.sut_commit != PILOT_BASELINE_COMMIT:
+        return [("-", "sut_commit")]
     if baseline.rubric_sha256 != current.rubric_sha256:
         return [("-", "rubric_sha256")]
     if len(baseline.runs) != 3 or len(current.runs) not in (1, 3):

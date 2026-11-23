@@ -54,6 +54,7 @@ class CaptureTests(unittest.TestCase):
             self.assertNotIn("beacon", summary_text)
             summary = json.loads(summary_text)
             self.assertEqual(summary["rubric_sha256"], sha256(rubric.read_bytes()).hexdigest())
+            self.assertEqual(summary["dataset"], "dev-synthetic")
             self.assertEqual({field: summary[field] for field in PROVENANCE}, PROVENANCE)
             self.assertRegex(summary["run_date"], r"^\d{4}-\d{2}-\d{2}$")
             self.assertEqual(len(summary["runs"]), 3)
@@ -126,6 +127,17 @@ class CaptureTests(unittest.TestCase):
                 self.assertEqual(evaluate.main(["collect", *options]), 1)
             self.assertEqual(output.getvalue(), "-\tprovenance\n")
             service.assert_not_called()
+
+    def test_missing_evidence_point_is_excluded_from_counts_and_review(self):
+        rubric = evaluate.Rubric.model_validate(direct_rubric())
+        point = rubric.required_points[-1].model_copy(update={"check": "manual", "evidence": "missing"})
+        rubric.required_points[-1] = point
+        with patch.object(evaluate, "call", side_effect=fake_call):
+            observation = evaluate.capture("http://unused", rubric)
+        grade = evaluate.score(rubric, observation, {"checks.0.supported": True})
+        row = evaluate.summary_row(rubric, observation, grade, [])
+        self.assertEqual((row["required_points_hit"], row["required_points_total"]), (2, 2))
+        self.assertNotIn(f"required_points.{point.id}", grade.pending)
 
 
 if __name__ == "__main__":

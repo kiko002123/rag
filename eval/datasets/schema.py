@@ -59,6 +59,7 @@ class KeywordRule(RubricField):
 class RequiredPoint(KeywordRule):
     id: ID
     kind: PointKind
+    evidence: Literal["missing"] | None = None
 
 
 class ForbiddenRule(KeywordRule):
@@ -103,7 +104,7 @@ FIELDS = frozenset().union(*(model.model_fields for model in (
 STATES_BY_TYPE = {"direct": "answer", "clarify": "clarify", "insufficient": "insufficient"}
 
 
-def invalid_fields(rubric: Rubric) -> list[str]:
+def invalid_fields(rubric: Rubric, *, allow_missing_evidence: bool = False) -> list[str]:
     fields = []
     if rubric.type in STATES_BY_TYPE and rubric.expected_state != STATES_BY_TYPE[rubric.type]:
         fields.append("expected_state")
@@ -127,15 +128,18 @@ def invalid_fields(rubric: Rubric) -> list[str]:
         if point.id in seen:
             fields.append(f"required_points.{index}.id")
         seen.add(point.id)
-
-    for field, rules in (("required_points", rubric.required_points), ("forbidden", rubric.forbidden)):
-        for index, rule in enumerate(rules):
-            if rule.check == "keywords" and not rule.all_of:
-                fields.append(f"{field}.{index}.all_of")
+        if point.evidence == "missing":
+            if not allow_missing_evidence:
+                fields.append(f"required_points.{index}.evidence")
+        elif point.check == "keywords" and not point.all_of:
+            fields.append(f"required_points.{index}.all_of")
+    for index, rule in enumerate(rubric.forbidden):
+        if rule.check == "keywords" and not rule.all_of:
+            fields.append(f"forbidden.{index}.all_of")
     return fields
 
 
-def load_rubrics(data: bytes) -> tuple[list[Rubric], list[Issue]]:
+def load_rubrics(data: bytes, *, allow_missing_evidence: bool = False) -> tuple[list[Rubric], list[Issue]]:
     try:
         rows = yaml.safe_load(data)
     except (yaml.YAMLError, ValueError, RecursionError):
@@ -166,7 +170,7 @@ def load_rubrics(data: bytes) -> tuple[list[Rubric], list[Issue]]:
                 field = ".".join(str(part) for part in location if isinstance(part, int) or part in FIELDS)
                 issues.append((number, field or "schema"))
             continue
-        issues.extend((number, field) for field in invalid_fields(rubric))
+        issues.extend((number, field) for field in invalid_fields(rubric, allow_missing_evidence=allow_missing_evidence))
         cases.append(rubric)
     return ([] if issues else cases), list(dict.fromkeys(issues))
 

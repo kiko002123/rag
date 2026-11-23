@@ -37,7 +37,8 @@ class ProvenanceTests(unittest.TestCase):
         self.assertNotIn("test-only", provenance.model_dump_json())
 
     def test_validation_rejects_missing_trace_fields_and_unknown_keys(self):
-        trace = {**PROVENANCE, "run_date": "2026-11-23", "rubric_sha256": "a" * 64}
+        trace = {**PROVENANCE, "run_date": "2026-11-23", "rubric_sha256": "a" * 64,
+                 "dataset": "dev-synthetic", "suite": None}
         self.assertEqual(Trace.model_validate(trace).model_dump(), trace)
         for field in trace:
             with self.subTest(field=field), self.assertRaises(ValidationError):

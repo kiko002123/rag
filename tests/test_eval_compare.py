@@ -1,11 +1,15 @@
 import unittest
 
 from eval.compare import Decisions, Summary, compare
+from eval.datasets.paths import PILOT_BASELINE_COMMIT
 from test_eval_provenance import PROVENANCE
 
 
 def summary(runs=1, **overrides):
     rubric_hash = overrides.pop("rubric_sha256", "a" * 64)
+    dataset = overrides.pop("dataset", "dev-synthetic")
+    suite = overrides.pop("suite", None)
+    sut_commit = overrides.pop("sut_commit", PROVENANCE["sut_commit"])
     row = {
         "id": "S-01", "type": "direct", "expected_state": "answer", "actual_state": "answer",
         "gold_rank": 1, "citation_valid": True, "required_points_hit": 3, "required_points_total": 3,
@@ -13,7 +17,8 @@ def summary(runs=1, **overrides):
         **overrides,
     }
     return Summary.model_validate({
-        **PROVENANCE, "run_date": "2026-11-23", "rubric_sha256": rubric_hash, "runs": [[row] for _ in range(runs)],
+        **PROVENANCE, "sut_commit": sut_commit, "run_date": "2026-11-23", "rubric_sha256": rubric_hash,
+        "dataset": dataset, "suite": suite, "runs": [[row] for _ in range(runs)],
     })
 
 
@@ -59,6 +64,20 @@ class CompareTests(unittest.TestCase):
         baseline = summary(3)
         baseline.runs[1][0].citation_valid = False
         self.assertEqual(compare(baseline, summary(citation_valid=False)), [])
+
+    def test_the_v2_dataset_is_excluded_from_the_p0_gate(self):
+        v2 = summary(dataset="dev-real-v2")
+        self.assertEqual(compare(v2, v2), [("-", "dataset")])
+        self.assertEqual(compare(summary(3), v2), [("-", "dataset")])
+
+    def test_the_historical_baseline_must_use_the_tag_and_matching_suite(self):
+        historical = {"dataset": "baseline-historical", "suite": "original"}
+        unverified = summary(3, **historical)
+        current = summary(**historical)
+        self.assertEqual(compare(unverified, current), [("-", "sut_commit")])
+        baseline = summary(3, sut_commit=PILOT_BASELINE_COMMIT, **historical)
+        self.assertEqual(compare(baseline, summary(dataset="baseline-historical", suite="expanded")), [("-", "suite")])
+        self.assertEqual(compare(baseline, current), [])
 
 
 if __name__ == "__main__":

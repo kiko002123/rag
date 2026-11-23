@@ -16,7 +16,7 @@ from uuid import UUID
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from eval.datasets.paths import REAL_SUITES, outside_repo, real_rubric
+from eval.datasets.paths import REAL_SUITE_SIZE, REAL_SUITES, dataset_name, outside_repo, real_rubric
 from eval.datasets.schema import Rubric, load_rubrics, print_issues
 from eval.judges.rule_judge import Action, Evidence, Grade, Reply, judge
 from eval.provenance import Provenance, Trace
@@ -158,8 +158,10 @@ def retrieval_candidates(observation: dict, final: LegacyResponse | None) -> lis
 
 def score(rubric: Rubric, observation: dict, manual: dict) -> Grade:
     final = ask_result(observation["ask"][-1])
+    active_points = [point for point in rubric.required_points if point.evidence != "missing"]
     return judge(
-        rubric, retrieval_candidates(observation, final), final.reply() if final else None,
+        rubric.model_copy(update={"required_points": active_points}),
+        retrieval_candidates(observation, final), final.reply() if final else None,
         [source.evidence() for source in final.candidates] if final else [],
         {chunk_id for chunk_id, result in observation["sources"].items() if source_exists(chunk_id, result)},
         manual,
@@ -195,7 +197,7 @@ def summary_row(rubric: Rubric, observation: dict, grade: Grade, failures: list[
         "expected_state": rubric.expected_state, "actual_state": grade.actual_state,
         "gold_rank": grade.gold_rank, "citation_valid": grade.citation_valid,
         "required_points_hit": None if grade.pending else grade.required_points_hit,
-        "required_points_total": len(rubric.required_points), "elapsed_ms": observation["elapsed_ms"],
+        "required_points_total": len(grade.points), "elapsed_ms": observation["elapsed_ms"],
         "failure_category": failure_category(rubric, grade, failures),
     }
 
@@ -260,12 +262,15 @@ def collect(args, paths: OutputPaths, rubrics: list[Rubric], trace: Trace) -> in
     return int(bool(failures))
 
 
-def finalize(paths: OutputPaths, rubrics: list[Rubric], digest: str) -> int:
+def finalize(paths: OutputPaths, rubrics: list[Rubric], digest: str, real_suite: str | None) -> int:
     capture_data = json.loads(paths.capture.read_bytes())
     try:
         trace = Trace.model_validate(capture_data["trace"])
     except (KeyError, TypeError, ValidationError):
         print_issues([("-", "provenance")])
+        return 1
+    if trace.dataset != dataset_name(real_suite) or (trace.suite is not None and trace.suite != real_suite):
+        print_issues([("-", "dataset")])
         return 1
     if digest != trace.rubric_sha256:
         print_issues([("-", "rubric_sha256")])
@@ -308,7 +313,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rubric_path = real_rubric(args.real_suite) if args.real_suite else args.rubric
         output = outside_repo(args.output) if args.real_suite else args.output
-        paths = OutputPaths(output / "full" / rubric_path.stem, output / "summary" / f"{rubric_path.stem}.json")
+        suite_name = args.real_suite or rubric_path.stem
+        paths = OutputPaths(output / "full" / suite_name, output / "summary" / f"{suite_name}.json")
         if args.real_suite:
             outside_repo(paths.full)
             outside_repo(paths.summary)
@@ -316,16 +322,21 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, RuntimeError, ValueError):
         print_issues([("-", "dataset")])
         return 1
-    rubrics, issues = load_rubrics(data)
+    dataset = dataset_name(args.real_suite)
+    rubrics, issues = load_rubrics(data, allow_missing_evidence=dataset == "dev-real-v2")
     if issues:
         print_issues(issues)
+        return 1
+    if args.real_suite and len(rubrics) != REAL_SUITE_SIZE:
+        print_issues([("-", "dataset")])
         return 1
     digest = sha256(data).hexdigest()
     try:
         if args.command == "collect":
-            trace = Trace(**provenance.model_dump(), run_date=date.today().isoformat(), rubric_sha256=digest)
+            trace = Trace(**provenance.model_dump(), run_date=date.today().isoformat(), rubric_sha256=digest,
+                          dataset=dataset, suite=args.real_suite if dataset == "baseline-historical" else None)
             return collect(args, paths, rubrics, trace)
-        return finalize(paths, rubrics, digest)
+        return finalize(paths, rubrics, digest, args.real_suite)
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError, RecursionError):
         print_issues([("-", "manual" if args.command == "finalize" else "output")])
         return 1
