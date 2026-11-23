@@ -2,7 +2,7 @@
 
 用运维案例帮助新同事核对现场问题。当前提供 Linux 合成语料试点，涵盖 Word 解析、向量入库、独立检索和带出处的问答。 [产品需求](PRD.md) · [技术基线](docs/technical-baseline.md) · [交互原型](prototype/index.html)
 
-[生命周期台账](docs/lifecycle.md) · [真实业务评测方案](docs/evaluation-pilot.md) · [基线评测结果](docs/evaluation-run-001.md)
+[生命周期台账](docs/lifecycle.md) · [真实业务评测方案](docs/evaluation-pilot.md) · [基线评测结果](docs/evaluation-run-001.md) · [回归与扩展结果](docs/evaluation-run-002.md)
 
 ## 在 Linux 复现
 
@@ -54,6 +54,8 @@ python scripts/evaluate.py \
   --base-url http://127.0.0.1:18081 \
   --output ../rag-evaluation/api-results.json
 ```
+
+评测扩展库时，增加 `--prd docs/evaluation-expansion.md`，并选择新的输出文件。合成案例可用 `python scripts/expanded_cases.py ../rag-evaluation/fixtures` 生成。
 
 ## 离线安装 Python 依赖
 
