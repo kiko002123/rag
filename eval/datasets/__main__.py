@@ -5,6 +5,7 @@ import yaml
 
 from eval.datasets.schema import case_id, load_rubrics, print_issues
 from eval.datasets.schema import worksheet as blank_worksheet
+from eval.datasets.paths import REAL_SUITES, real_rubric
 
 
 def lint(paths: list[Path]) -> int:
@@ -41,12 +42,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Validate rubrics or generate a blank marking worksheet.")
     commands = parser.add_subparsers(dest="command", required=True)
     lint_parser = commands.add_parser("lint")
-    lint_parser.add_argument("paths", nargs="+", type=Path)
+    lint_parser.add_argument("paths", nargs="*", type=Path)
+    lint_parser.add_argument("--real-suite", choices=REAL_SUITES)
     worksheet_parser = commands.add_parser("worksheet")
     worksheet_parser.add_argument("--output", required=True, type=Path)
     worksheet_parser.add_argument("ids", nargs="+")
     args = parser.parse_args()
     if args.command == "lint":
+        if args.real_suite and not args.paths:
+            try:
+                return lint([real_rubric(args.real_suite)])
+            except (ValueError, OSError, RuntimeError):
+                print_issues([("-", "KB_EVAL_REAL_DIR")])
+                return 1
+        if not args.paths or args.real_suite:
+            print_issues([("-", "dataset")])
+            return 1
         return lint(args.paths)
     return worksheet(args.ids, args.output)
 

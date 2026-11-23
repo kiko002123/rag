@@ -1,94 +1,311 @@
-"""Collect independent retrieval, answer, and citation results for the PRD questions."""
+"""Capture pilot observations and export a shareable summary without raw evidence."""
 
 import argparse
 import json
-import re
-from datetime import UTC, datetime
+import os
+from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import perf_counter
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
-PRD_SECTION = "## 首轮评测与验收"
+import yaml
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from eval.datasets.paths import REAL_SUITES, outside_repo, real_rubric
+from eval.datasets.schema import Rubric, load_rubrics, print_issues
+from eval.judges.rule_judge import Action, Evidence, Grade, Reply, judge
 
 
-def read_questions(prd: Path) -> dict[int, str]:
-    _, separator, section = prd.read_text(encoding="utf-8-sig").partition(PRD_SECTION)
-    rows = re.findall(r"^\|\s*(\d+)\s*\|\s*([^|\n]+?)\s*\|", section, re.MULTILINE)
-    ids = [int(number) for number, _ in rows]
-    if not separator or not ids or ids != list(range(1, len(rows) + 1)):
-        raise ValueError("The PRD must have a numbered test-question table")
-    return {int(number): question for number, question in rows}
+class LegacySource(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    chunk_id: UUID
+    case_id: str
+    section: str
+    text: str
+
+    def evidence(self) -> Evidence:
+        return Evidence(str(self.chunk_id), self.case_id, tuple(self.section.split(" / ")), self.text)
 
 
-def call(base_url: str, path: str, question: str | None = None) -> dict:
-    data = None if question is None else json.dumps({"question": question}).encode("utf-8")
-    request = Request(base_url + path, data=data, headers={"Content-Type": "application/json"})
-    start = perf_counter()
+class LegacyCheck(BaseModel):
+    action: str
+    source_ids: list[UUID]
+
+
+class LegacyResponse(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    status: str
+    message: str
+    missing_information: list[str]
+    checks: list[LegacyCheck]
+    candidates: list[LegacySource]
+
+    def reply(self) -> Reply:
+        return Reply(
+            self.status, self.message,
+            tuple(Action(check.action, tuple(map(str, check.source_ids))) for check in self.checks),
+            tuple(self.missing_information),
+        )
+
+
+@dataclass(frozen=True)
+class OutputPaths:
+    full: Path
+    summary: Path
+
+    @property
+    def capture(self) -> Path:
+        return self.full / "capture.json"
+
+    @property
+    def manual(self) -> Path:
+        return self.full / "manual.yaml"
+
+
+def response_data(response):
     try:
-        with urlopen(request, timeout=75) as response:
-            result = {"status": response.status, "body": json.load(response)}
+        return json.load(response)
+    except (ValueError, OSError, RecursionError):
+        return None
+
+
+def call(base_url: str, path: str, payload: dict | None = None) -> dict:
+    start = perf_counter()
+    status = body = None
+    try:
+        data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode()
+        request = Request(f"{base_url.rstrip('/')}{path}", data=data, headers={"Content-Type": "application/json"})
+        with urlopen(request, timeout=60) as response:
+            status, body = response.status, response_data(response)
     except HTTPError as error:
         with error:
-            try:
-                payload = json.load(error)
-            except (ValueError, OSError):
-                payload = None
-        result = {"status": error.code, "body": payload}
-    except (URLError, OSError, ValueError) as error:
-        result = {"status": None, "error": type(error).__name__}
-    return {**result, "elapsed_ms": round((perf_counter() - start) * 1000)}
+            status, body = error.code, response_data(error)
+    except (URLError, OSError, ValueError):
+        pass
+    return {"status": status, "body": body, "elapsed_ms": round((perf_counter() - start) * 1000)}
 
 
-def run(base_url: str, questions: dict[int, str], output: Path) -> bool:
-    started = datetime.now(UTC).isoformat()
-    rows = {number: {"id": number, "question": question} for number, question in questions.items()}
-    for route in ("retrieve", "ask"):
-        for number, question in questions.items():
-            result = call(base_url, f"/{route}", question)
-            rows[number][route] = result
-            print(f"{route} #{number}: HTTP {result['status']} ({result['elapsed_ms']} ms)", flush=True)
+def ask_result(response: dict) -> LegacyResponse | None:
+    if response["status"] != 200:
+        return None
+    try:
+        return LegacyResponse.model_validate(response["body"])
+    except ValidationError:
+        return None
 
-    sources = {}
-    for row in rows.values():
-        if row["ask"]["status"] != 200:
-            continue
-        cited = {
-            str(UUID(source_id))
-            for check in row["ask"]["body"]["checks"]
-            for source_id in check["source_ids"]
-        }
-        for source_id in sorted(cited):
-            if source_id not in sources:
-                sources[source_id] = call(base_url, f"/sources/{source_id}")
 
-    report = {"started_at": started, "questions": list(rows.values()), "sources": sources}
-    with output.open("x", encoding="utf-8") as stream:
-        json.dump(report, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
-    print(f"Saved {len(rows)} questions and {len(sources)} cited sources", flush=True)
-    return all(row[route]["status"] == 200 for row in rows.values() for route in ("retrieve", "ask")) and all(
-        result["status"] == 200 for result in sources.values()
+def evidence_list(data: object) -> list[Evidence] | None:
+    if not isinstance(data, list):
+        return None
+    try:
+        return [LegacySource.model_validate(candidate).evidence() for candidate in data]
+    except ValidationError:
+        return None
+
+
+def capture(base_url: str, rubric: Rubric) -> dict:
+    start = perf_counter()
+    messages = [turn.user for turn in rubric.turns]
+    retrieval = call(base_url, "/retrieve", {"question": messages[0]}) if len(messages) == 1 else None
+    responses = [call(base_url, "/ask", {"question": message, "context": messages[:index]})
+                 for index, message in enumerate(messages)]
+    final = ask_result(responses[-1])
+    source_ids = set()
+    if final:
+        candidates = {source.chunk_id for source in final.candidates}
+        source_ids = {str(chunk_id) for check in final.checks for chunk_id in check.source_ids if chunk_id in candidates}
+    return {
+        "id": rubric.id, "turns": messages, "retrieve": retrieval, "ask": responses,
+        "sources": {chunk_id: call(base_url, f"/sources/{chunk_id}") for chunk_id in sorted(source_ids)},
+        "elapsed_ms": round((perf_counter() - start) * 1000),
+    }
+
+
+def source_exists(chunk_id: str, response: dict) -> bool:
+    if response["status"] != 200:
+        return False
+    try:
+        return str(LegacySource.model_validate(response["body"]).chunk_id) == chunk_id
+    except ValidationError:
+        return False
+
+
+def retrieval_candidates(observation: dict, final: LegacyResponse | None) -> list[Evidence]:
+    retrieval = observation["retrieve"]
+    if retrieval is not None:
+        return (evidence_list(retrieval["body"]) or []) if retrieval["status"] == 200 else []
+    if final:
+        return [candidate.evidence() for candidate in final.candidates]
+    body = observation["ask"][-1]["body"]
+    detail = body.get("detail") if isinstance(body, dict) else None
+    return (evidence_list(detail.get("candidates")) or []) if isinstance(detail, dict) else []
+
+
+def score(rubric: Rubric, observation: dict, manual: dict) -> Grade:
+    final = ask_result(observation["ask"][-1])
+    return judge(
+        rubric, retrieval_candidates(observation, final), final.reply() if final else None,
+        [source.evidence() for source in final.candidates] if final else [],
+        {chunk_id for chunk_id, result in observation["sources"].items() if source_exists(chunk_id, result)},
+        manual,
     )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", required=True, help="URL of the isolated evaluation API")
-    parser.add_argument("--prd", type=Path, default=Path("PRD.md"))
-    parser.add_argument("--output", type=Path, required=True, help="New local JSON report path")
-    args = parser.parse_args()
-    if args.output.exists():
-        parser.error("output already exists")
-    if not args.output.parent.is_dir():
-        parser.error("output directory must exist")
+def request_failures(observation: dict) -> list[str]:
+    failures = []
+    retrieval = observation["retrieve"]
+    if retrieval is not None and (retrieval["status"] != 200 or evidence_list(retrieval["body"]) is None):
+        failures.append("retrieve")
+    failures.extend(f"turns.{index}" for index, response in enumerate(observation["ask"]) if not ask_result(response))
+    if any(not source_exists(chunk_id, result) for chunk_id, result in observation["sources"].items()):
+        failures.append("citations")
+    return failures
+
+
+def failure_category(rubric: Rubric, grade: Grade, failures: list[str]) -> str | None:
+    if "retrieve" in failures or (rubric.expected_state == "answer" and grade.gold_rank is None):
+        return "retrieval"
+    if "citations" in failures or grade.citation_valid is False:
+        return "citation"
+    if (failures or not grade.state_matches or grade.entity_whitelist_valid is False
+            or any(hit is False for hit in grade.points.values())
+            or any(confirmed is False for confirmed in grade.conditions.values())):
+        return "generation"
+    return None
+
+
+def summary_row(rubric: Rubric, observation: dict, grade: Grade, failures: list[str]) -> dict:
+    return {
+        "id": rubric.id, "type": rubric.type,
+        "expected_state": rubric.expected_state, "actual_state": grade.actual_state,
+        "gold_rank": grade.gold_rank, "citation_valid": grade.citation_valid,
+        "required_points_hit": None if grade.pending else grade.required_points_hit,
+        "required_points_total": len(rubric.required_points), "elapsed_ms": observation["elapsed_ms"],
+        "failure_category": failure_category(rubric, grade, failures),
+    }
+
+
+def export(rubrics: list[Rubric], capture_data: dict, reviews: dict) -> tuple[dict, dict, list[tuple[str, str]]]:
+    summary = {"rubric_sha256": capture_data["rubric_sha256"], "runs": []}
+    template = {}
+    pending = []
+    for index, observations in enumerate(capture_data["runs"], start=1):
+        rows, review_run = [], {}
+        for rubric, observation in zip(rubrics, observations, strict=True):
+            if observation["id"] != rubric.id:
+                raise ValueError("Capture ID does not match rubric")
+            initial_grade = score(rubric, observation, {})
+            fields = dict.fromkeys(initial_grade.pending)
+            if fields:
+                review_run[rubric.id] = fields
+            review = reviews.get(index, {}).get(rubric.id, {})
+            if not isinstance(review, dict) or any(
+                field not in fields or (value is not None and type(value) is not bool) for field, value in review.items()
+            ):
+                raise ValueError("Invalid manual judgment")
+            grade = score(rubric, observation, review) if review else initial_grade
+            pending.extend((rubric.id, field) for field in grade.pending)
+            rows.append(summary_row(rubric, observation, grade, request_failures(observation)))
+        if review_run:
+            template[index] = review_run
+        summary["runs"].append(rows)
+    return summary, template, list(dict.fromkeys(pending))
+
+
+def write_initial(path: Path, text: str) -> None:
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8", newline="\n") as stream:
+        stream.write(text)
+
+
+def write_summary(path: Path, summary: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", newline="\n", delete=False) as stream:
+        temporary = Path(stream.name)
+        json.dump(summary, stream, ensure_ascii=False, indent=2, allow_nan=False)
+        stream.write("\n")
     try:
-        questions = read_questions(args.prd)
-    except (OSError, ValueError) as error:
-        parser.error(str(error))
-    raise SystemExit(0 if run(args.base_url.rstrip("/"), questions, args.output) else 1)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def collect(args, paths: OutputPaths, rubrics: list[Rubric], digest: str) -> int:
+    paths.full.mkdir(mode=0o700, parents=True, exist_ok=False)
+    capture_data = {
+        "rubric_sha256": digest,
+        "runs": [[capture(args.base_url, rubric) for rubric in rubrics] for _ in range(args.repeat)],
+    }
+    summary, template, _ = export(rubrics, capture_data, {})
+    write_initial(paths.capture, json.dumps(capture_data, ensure_ascii=False, indent=2) + "\n")
+    write_initial(paths.manual, yaml.safe_dump(template, sort_keys=False))
+    write_summary(paths.summary, summary)
+    failures = list(dict.fromkeys((row["id"], field) for run in capture_data["runs"] for row in run
+                                  for field in request_failures(row)))
+    print_issues(failures)
+    return int(bool(failures))
+
+
+def finalize(paths: OutputPaths, rubrics: list[Rubric], digest: str) -> int:
+    capture_data = json.loads(paths.capture.read_bytes())
+    if digest != capture_data["rubric_sha256"]:
+        print_issues([("-", "rubric_sha256")])
+        return 1
+    reviews = yaml.safe_load(paths.manual.read_bytes())
+    if not isinstance(reviews, dict) or any(not isinstance(run, dict) for run in reviews.values()):
+        raise ValueError("Invalid manual sheet")
+    summary, template, pending = export(rubrics, capture_data, reviews)
+    if any(index not in template or not template[index].keys() >= review.keys() for index, review in reviews.items()):
+        raise ValueError("Invalid manual sheet")
+    print_issues(pending)
+    if pending:
+        return 1
+    write_summary(paths.summary, summary)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    collector = commands.add_parser("collect")
+    collector.add_argument("--base-url", default="http://127.0.0.1:18080")
+    collector.add_argument("--repeat", type=int, choices=(1, 3), default=1)
+    finalizer = commands.add_parser("finalize")
+    for command in (collector, finalizer):
+        paths = command.add_mutually_exclusive_group(required=True)
+        paths.add_argument("--rubric", type=Path)
+        paths.add_argument("--real-suite", choices=REAL_SUITES)
+        command.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        rubric_path = real_rubric(args.real_suite) if args.real_suite else args.rubric
+        output = outside_repo(args.output) if args.real_suite else args.output
+        paths = OutputPaths(output / "full" / rubric_path.stem, output / "summary" / f"{rubric_path.stem}.json")
+        if args.real_suite:
+            outside_repo(paths.full)
+            outside_repo(paths.summary)
+        data = rubric_path.read_bytes()
+    except (OSError, RuntimeError, ValueError):
+        print_issues([("-", "dataset")])
+        return 1
+    rubrics, issues = load_rubrics(data)
+    if issues:
+        print_issues(issues)
+        return 1
+    digest = sha256(data).hexdigest()
+    try:
+        if args.command == "collect":
+            return collect(args, paths, rubrics, digest)
+        return finalize(paths, rubrics, digest)
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError, RecursionError):
+        print_issues([("-", "manual" if args.command == "finalize" else "output")])
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
