@@ -1,6 +1,7 @@
 PYTHON ?= python3
 BASE_URL ?= http://127.0.0.1:18080
 REPEATS ?= 1
+RUBRIC ?= eval/datasets/dev-synthetic.yaml
 
 ifeq ($(DATASET),dev-real)
 RUBRIC_ARG = --real-suite "$(SUITE)"

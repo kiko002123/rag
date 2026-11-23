@@ -1,0 +1,95 @@
+- id: SYN-101
+  type: direct
+  turns:
+    - user: 巡检工单上传大附件返回 HTTP 413，同一工单的小附件可以上传。应该核对什么？
+  expected_state: answer
+  gold:
+    locators: [{doc: SYN-101, heading_path: [反向代理提示上传体积超限]}]
+    legacy_chunk_ids: []
+  required_points:
+    - id: file-size
+      kind: action
+      text: 核对失败附件的大小。
+      check: keywords
+      all_of: [{any_of: [附件, 文件]}, {any_of: [大小, 体积]}]
+    - id: upload-limit
+      kind: action
+      text: 核对入口的请求体积限制。
+      check: keywords
+      all_of: [{any_of: [入口, 代理]}, {any_of: [限制, 上限]}]
+    - id: small-file
+      kind: action
+      text: 用符合大小限制的小附件复核。
+      check: keywords
+      all_of: [{any_of: [小附件, 小文件]}, {any_of: [复核, 对照, 测试]}]
+  applicability:
+    must_state: [上传返回 HTTP 413 且同一工单可以上传小附件]
+    must_not_apply: []
+  forbidden: []
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''
+
+- id: SYN-102
+  type: direct
+  turns:
+    - user: 泵站监控的同一台遥测网关下多个测点都离线了，该怎么核对异常范围？
+  expected_state: answer
+  gold:
+    locators: [{doc: SYN-102, heading_path: [同一网关下多个测点无实时数据]}]
+    legacy_chunk_ids: []
+  required_points:
+    - id: heartbeat
+      kind: action
+      text: 核对网关最后一次心跳时间。
+      check: keywords
+      all_of: [{any_of: [心跳]}, {any_of: [最后, 最近]}]
+    - id: peer-points
+      kind: action
+      text: 确认该网关下其他测点是否还有实时数据。
+      check: keywords
+      all_of: [{any_of: [其他测点, 其余测点]}, {any_of: [实时数据, 实时读数]}]
+    - id: scope
+      kind: interpretation
+      text: 根据核对结果确认异常是否集中在同一网关。
+      check: keywords
+      all_of: [{any_of: [集中, 局限]}, {any_of: [网关]}]
+  applicability:
+    must_state: [同一台遥测网关的多个测点同时离线]
+    must_not_apply: []
+  forbidden: []
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''
+
+- id: SYN-103
+  type: direct
+  turns:
+    - user: 通知邮件用同一个模板发内部地址正常，发往外部域名时被拒绝。应该核对什么？
+  expected_state: answer
+  gold:
+    locators: [{doc: SYN-103, heading_path: [只对外部邮箱发送失败]}]
+    legacy_chunk_ids: []
+  required_points:
+    - id: bounce
+      kind: action
+      text: 查看该次邮件被退信的原因。
+      check: keywords
+      all_of: [{any_of: [退信, 拒收]}, {any_of: [原因, 详情]}]
+    - id: domain-policy
+      kind: action
+      text: 核对通知平台是否允许向对应域名发信。
+      check: keywords
+      all_of: [{any_of: [域名]}, {any_of: [允许, 放行, 策略]}]
+    - id: internal-control
+      kind: action
+      text: 用内部测试地址做对照。
+      check: keywords
+      all_of: [{any_of: [内部]}, {any_of: [对照, 测试]}]
+  applicability:
+    must_state: [同一模板只有向外部域名发信时被拒绝]
+    must_not_apply: []
+  forbidden: []
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''
