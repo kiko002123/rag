@@ -1,0 +1,122 @@
+* { box-sizing: border-box; }
+
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#eef2f4, #171e23);
+  --paper: light-dark(#fff, #202a32);
+  --surface: light-dark(#f4f6f7, #29363f);
+  --line: light-dark(#d7e0e4, #50616c);
+  --ink: light-dark(#192a33, #eef4f7);
+  --muted: light-dark(#526772, #bac9d1);
+  --accent: light-dark(#244855, #aedbe5);
+  --on-accent: light-dark(#fff, #102a33);
+  --tint: light-dark(#e8f1f3, #304550);
+  --warning: light-dark(#f8f3e9, #433927);
+}
+
+body {
+  margin: 0;
+  padding: clamp(8px, 2.5vw, 24px);
+  color: var(--ink);
+  background: var(--canvas);
+  font: 15px/1.6 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+
+h1, h2, h3, p, ol, ul { margin: 0; }
+h1 { font-size: 20px; }
+h2 { font-size: 17px; }
+h3 { font-size: 15px; }
+
+button, textarea, summary { font: inherit; }
+button, textarea {
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+}
+button { min-height: 38px; padding: 5px 11px; text-align: start; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--tint); }
+button:disabled { opacity: .55; cursor: default; }
+button[aria-pressed="true"] { background: var(--tint); border-color: var(--accent); }
+:is(button, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover:not(:disabled) { opacity: .9; background: var(--accent); }
+
+.app {
+  max-width: 960px;
+  min-height: min(580px, calc(100dvh - 32px));
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.app-head, .dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.app-head {
+  padding: 12px clamp(12px, 4vw, 25px);
+  border-bottom: 1px solid var(--line);
+}
+.conversation { max-width: 750px; margin: auto; padding: clamp(12px, 4vw, 32px); }
+#empty { margin-bottom: 24px; }
+#empty > * + * { margin-top: 8px; }
+#empty p, .muted { color: var(--muted); }
+.muted { font-size: 13px; }
+
+#thread, .turn, .response, .related-list, .case, #source-content { display: grid; gap: 8px; min-width: 0; }
+#thread { gap: 19px; overflow-wrap: anywhere; }
+.prompt {
+  justify-self: end;
+  max-width: 92%;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+  border-radius: 9px 9px 2px 9px;
+  background: var(--surface);
+}
+.response { border-inline-start: 2px solid var(--line); padding-inline-start: 11px; }
+.response ol, .response ul { padding-inline-start: 24px; }
+.response li + li { margin-top: 6px; }
+.reply-status { color: var(--accent); font-size: 13px; font-weight: 650; }
+.gap, .case, .source-text { padding: 10px 12px; border-radius: 7px; background: var(--surface); }
+.gap { background: var(--warning); }
+.gap h3 { margin-bottom: 4px; }
+.related { width: 100%; }
+summary { width: fit-content; padding: 4px 0; font-weight: 600; cursor: pointer; }
+.related-list { margin-top: 6px; }
+.actions, .feedback { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.actions { margin-top: 5px; }
+.actions button, .feedback button { min-height: 32px; font-size: 13px; }
+.feedback .muted { flex-basis: 100%; }
+
+#composer { margin-top: 18px; display: grid; gap: 6px; }
+.input-row { display: flex; align-items: flex-end; gap: 8px; }
+textarea { resize: vertical; min-width: 0; width: 100%; padding: 8px 10px; }
+#send { min-width: 62px; text-align: center; }
+#request-status:empty { display: none; }
+
+dialog {
+  width: min(540px, calc(100% - 20px));
+  max-height: calc(100dvh - 28px);
+  padding: clamp(12px, 4vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+dialog::backdrop { background: #172a35a8; }
+.dialog-head { margin-bottom: 12px; }
+.source-text { white-space: pre-wrap; }
+
+@media (max-width: 420px) {
+  .input-row { gap: 6px; }
+  #empty { margin-bottom: 16px; }
+  .response { padding-inline-start: 8px; }
+}
+@media (pointer: coarse) {
+  button, summary, .actions button, .feedback button { min-height: 44px; }
+  textarea { font-size: 16px; }
+}

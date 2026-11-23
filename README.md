@@ -2,7 +2,7 @@
 
 用运维案例帮助新同事核对现场问题。当前提供 Linux 合成语料试点，涵盖 Word 解析、向量入库、独立检索和带出处的问答。 [产品需求](PRD.md) · [技术基线](docs/technical-baseline.md) · [交互原型](prototype/index.html)
 
-[生命周期台账](docs/lifecycle.md) · [真实业务评测方案](docs/evaluation-pilot.md) · [基线评测结果](docs/evaluation-run-001.md) · [回归与扩展结果](docs/evaluation-run-002.md)
+[生命周期台账](docs/lifecycle.md) · [真实业务评测方案](docs/evaluation-pilot.md) · [基线评测结果](docs/evaluation-run-001.md) · [回归与扩展结果](docs/evaluation-run-002.md) · [对话走查](docs/ui-integration.md)
 
 ## 在 Linux 复现
 
@@ -17,16 +17,18 @@ curl --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:1808
 docker compose exec -T app python scripts/smoke.py
 ```
 
-脚本生成一份有分节和表格的合成 Word，导入两次，验证独立检索、源片段定位和两类回答。它会调用外部模型。重复导入同名 Word 时，数据库在全部向量生成且校验后替换已有片段。模型名变化时，检索只读取当前模型生成的向量，切换前需要准备对应的索引内容。
+脚本生成一份有分节和表格的合成 Word，导入两次，验证独立检索、源片段定位和两类回答。它会调用外部模型。完成后打开 [对话首页](http://127.0.0.1:18080/)。重复导入同名 Word 时，数据库在全部向量生成且校验后替换已有片段。模型名变化时，检索只读取当前模型生成的向量，切换前需要准备对应的索引内容。
 
 ## API
 
 | 路由 | 用途 |
 | --- | --- |
+| `GET /` | A 版对话界面 |
 | `GET /health` | 服务启动检查 |
 | `POST /retrieve` | 接收 `question`，返回按余弦距离排序的前 3 个候选 |
-| `POST /ask` | 接收 `question`，返回回答状态、核对动作、缺失信息及本次候选 |
+| `POST /ask` | 接收 `question`。可选 `context`（此前用户描述）和 `selected_source_id`（选中的候选）。返回答复编号、回答状态、核对动作、缺失信息及本次候选。 |
 | `GET /sources/{chunk_id}` | 查看引用对应的文件、章节、正文块范围和片段原文 |
+| `POST /feedback/{answer_id}` | 接收 `rating`，按答复编号保存反馈 |
 | `GET /docs` | Swagger UI |
 
 ```sh
@@ -37,13 +39,13 @@ curl --fail http://127.0.0.1:18080/ask \
 
 回答中的 `source_ids` 可直接查来源接口。Word 正文块从 1 开始，按文档主正文中段落与表格的顺序计数。模型输出必须符合约定格式，核对动作的引用必须来自本次候选。生成失败时 API 返回已检索的候选，便于继续查看原文。
 
-默认只监听 Linux 本机回环地址。Windows 可通过 SSH 端口转发访问 Swagger UI。
+默认只监听 Linux 本机回环地址。Windows 可通过 SSH 端口转发访问对话首页和 Swagger UI。
 
 ```sh
 ssh -N -L 18080:127.0.0.1:18080 user@linux-host
 ```
 
-默认试点使用单轮 API 和合成案例。真实案例评测使用独立实例，按已确认的范围装载脱敏语料。 [数据流和验收标准](docs/technical-baseline.md) · [首轮评测方案](docs/evaluation-pilot.md)
+默认试点使用合成案例。真实案例评测使用独立实例，按已确认的范围装载脱敏语料。 [数据流和验收标准](docs/technical-baseline.md) · [首轮评测方案](docs/evaluation-pilot.md)
 
 ## 采集 PRD 评测结果
 

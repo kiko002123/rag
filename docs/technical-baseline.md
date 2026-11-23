@@ -11,7 +11,7 @@
 | 向量化 | `langchain-openai` 的 `OpenAIEmbeddings`、百炼 `text-embedding-v4` | 使用 `/embeddings`，显式指定 512 维和浮点输出，每批最多 10 个文本。入库和查询使用相同的模型与维度。 [百炼向量接口](https://help.aliyun.com/zh/model-studio/text-embedding-synchronous-api) · [LangChain 向量模型参考](https://reference.langchain.com/python/langchain-openai/embeddings/base/OpenAIEmbeddings) |
 | 检索 | PostgreSQL 17、pgvector、`langchain-postgres` 的 `PGVectorStore` | 使用 `vector(512)` 和精确余弦搜索。首轮保留前 3 个片段，可按明确的业务系统或版本过滤。 [LangChain PGVectorStore](https://docs.langchain.com/oss/python/integrations/vectorstores/pgvectorstore) · [pgvector 检索](https://github.com/pgvector/pgvector#indexing) |
 | 生成 | `langchain-openai` 的 `ChatOpenAI`、百炼 `qwen4-max` | 通过环境变量指定模型和百炼兼容端点。使用 `/chat/completions` 的 JSON Schema 输出，应用再校验业务状态和引用编号。 [百炼结构化输出](https://help.aliyun.com/zh/model-studio/qwen-structured-output) · [LangChain 对话模型](https://docs.langchain.com/oss/python/integrations/chat/openai) |
-| API 和界面 | FastAPI、现有 HTML 对话原型 | 回传业务状态、候选片段和原文位置。保留独立的检索入口供评测使用。 [FastAPI 请求模型](https://fastapi.tiangolo.com/tutorial/body/) |
+| API 和界面 | FastAPI、A 版 HTML 对话界面 | 回传业务状态、候选片段和原文位置。对话补充与候选选择可随问答提交，用户反馈写入 PostgreSQL。独立检索入口供评测使用。 [对话走查](ui-integration.md) · [FastAPI 请求模型](https://fastapi.tiangolo.com/tutorial/body/) |
 
 ## 模型配置与数据流
 
@@ -73,6 +73,6 @@
 
 1. 已在 Linux 用合成案例验证容器、LangChain 客户端和 pgvector，跑通解析、入库、独立检索、生成与出处定位。
 2. 按首轮评测方案确认外部模型调用范围、准备脱敏片段和出处映射。先拿到 6 道可直接回答题的召回记录，再用同一份索引完成全部 9 道题的问答评测。 [真实业务评测方案](evaluation-pilot.md)
-3. 将同一套检索和生成接入已选的对话引导原型，走查提问、追问、查看相关案例、定位原文和反馈。
+3. 已将同一套检索和生成接入对话引导界面，用合成案例走查提问、追问、候选选择、定位出处和反馈。 [对话走查](ui-integration.md)
 
 按失败样本一次改一个环节。关键步骤未进索引时修解析或切分。报表名、错误码等精确词经常漏召回时比较向量与关键词混合检索。正确证据经常排在候选末位时测试重排。正确证据送达后仍答错时，优先对照生成约束和模型表现。出现实测规模或延迟瓶颈后，再用同一批题比较 HNSW 的召回和耗时。

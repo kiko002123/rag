@@ -92,3 +92,24 @@ class CaseStore:
                 {"id": chunk_id, "model": self.model},
             )
             return result.mappings().one_or_none()
+
+    async def initialize_feedback(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS rag_feedback (
+                    answer_id uuid PRIMARY KEY,
+                    rating text NOT NULL CHECK (rating IN ('helpful', 'not_applicable', 'incomplete')),
+                    updated_at timestamptz NOT NULL DEFAULT now()
+                )
+            """))
+
+    async def save_feedback(self, answer_id: UUID, rating: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                text("""
+                    INSERT INTO rag_feedback (answer_id, rating)
+                    VALUES (:answer_id, :rating)
+                    ON CONFLICT (answer_id) DO UPDATE SET rating = EXCLUDED.rating, updated_at = now()
+                """),
+                {"answer_id": answer_id, "rating": rating},
+            )

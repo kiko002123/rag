@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>运维案例助手</title>
+  <link rel="stylesheet" href="/assets/chat.css">
+  <script defer src="/assets/chat.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="app-head">
+      <h1>运维案例助手</h1>
+      <button type="button" id="reset">新建对话</button>
+    </header>
+
+    <section class="conversation">
+      <div id="empty">
+        <h2>遇到了什么问题？</h2>
+        <p>描述现场现象，已知的系统、报表和时间可以一起提供。</p>
+        <button type="button" id="example">报表没数据，怎么查？</button>
+      </div>
+      <div id="thread" role="log" aria-label="对话记录" aria-live="polite"></div>
+      <form id="composer">
+        <label for="question">描述遇到的问题</label>
+        <div class="input-row">
+          <textarea id="question" rows="2" maxlength="1000" placeholder="输入问题或补充现场信息" required></textarea>
+          <button class="primary" id="send" type="submit">发送</button>
+        </div>
+        <p id="request-status" class="muted" role="status"></p>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="source-dialog" aria-labelledby="source-heading">
+    <div class="dialog-head">
+      <h2 id="source-heading">案例出处</h2>
+      <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+    </div>
+    <div id="source-content" aria-live="polite"></div>
+  </dialog>
+</body>
+</html>
