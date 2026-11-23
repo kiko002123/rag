@@ -8,7 +8,7 @@ else
 RUBRIC_ARG = --rubric "$(RUBRIC)"
 endif
 
-.PHONY: check test eval-worksheet eval-lint eval-dev eval-finalize
+.PHONY: check test eval-worksheet eval-lint eval-dev eval-finalize compare
 
 check: test
 
@@ -26,3 +26,6 @@ eval-dev:
 
 eval-finalize:
 	@"$(PYTHON)" -m scripts.evaluate finalize $(RUBRIC_ARG) --output "$(RUN_DIR)"
+
+compare:
+	@"$(PYTHON)" -m eval.compare --baseline "$(BASELINE)" --current "$(CURRENT)"
