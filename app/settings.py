@@ -1,9 +1,9 @@
-from typing import Literal
-
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-from pydantic import Field, HttpUrl, SecretStr
+from pydantic import Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
+
+from app.pilot_config import CONFIG, check_embedding_dimension
 
 
 class Settings(BaseSettings):
@@ -12,44 +12,54 @@ class Settings(BaseSettings):
     postgres_password: SecretStr = Field(min_length=1)
     chat_base_url: HttpUrl
     chat_api_key: SecretStr = Field(min_length=1)
-    chat_model: str = "qwen4-max"
+    chat_model: str = CONFIG["chat"]["model"]
     embedding_base_url: HttpUrl
     embedding_api_key: SecretStr = Field(min_length=1)
-    embedding_model: str = "text-embedding-v4"
-    embedding_dimensions: Literal["512"] = "512"
-    timeout_seconds: float = Field(default=30, gt=0, le=60)
+    embedding_model: str = CONFIG["embedding"]["model"]
+    embedding_dimensions: str = str(CONFIG["embedding"]["dim"])
+    timeout_seconds: float = Field(default=CONFIG["provider"]["timeout_seconds"], gt=0,
+                                   le=CONFIG["provider"]["timeout_max_seconds"])
+
+    @field_validator("embedding_dimensions")
+    @classmethod
+    def validate_embedding_dimension(cls, value: str) -> str:
+        check_embedding_dimension(value)
+        return value
 
     def database_url(self) -> URL:
+        database = CONFIG["database"]
         return URL.create(
-            "postgresql+psycopg",
-            username="rag",
+            database["driver"],
+            username=database["username"],
             password=self.postgres_password.get_secret_value(),
-            host="db",
-            database="rag",
+            host=database["host"],
+            database=database["name"],
         )
 
     def embeddings(self) -> OpenAIEmbeddings:
+        embedding = CONFIG["embedding"]
         return OpenAIEmbeddings(
             model=self.embedding_model,
             base_url=str(self.embedding_base_url),
             api_key=self.embedding_api_key,
             dimensions=int(self.embedding_dimensions),
-            chunk_size=10,
-            check_embedding_ctx_length=False,
-            model_kwargs={"encoding_format": "float"},
+            chunk_size=embedding["batch_size"],
+            check_embedding_ctx_length=embedding["check_context_length"],
+            model_kwargs={"encoding_format": embedding["encoding_format"]},
             request_timeout=self.timeout_seconds,
-            max_retries=0,
+            max_retries=embedding["max_retries"],
         )
 
     def chat(self) -> ChatOpenAI:
+        chat = CONFIG["chat"]
         return ChatOpenAI(
             model=self.chat_model,
             base_url=str(self.chat_base_url),
             api_key=self.chat_api_key,
-            use_responses_api=False,
-            temperature=0,
-            max_tokens=1200,
+            use_responses_api=chat["use_responses_api"],
+            temperature=chat["temperature"],
+            max_tokens=chat["max_tokens"],
             timeout=self.timeout_seconds,
-            max_retries=0,
-            extra_body={"enable_thinking": False},
+            max_retries=chat["max_retries"],
+            extra_body={"enable_thinking": chat["enable_thinking"]},
         )

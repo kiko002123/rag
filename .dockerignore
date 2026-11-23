@@ -2,5 +2,9 @@
 !requirements.txt
 !app/
 !app/**
+!config/
+!config/pilot.yaml
+!db/
+!db/init.sql
 !scripts/
 !scripts/smoke.py

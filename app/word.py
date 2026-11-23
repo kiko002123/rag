@@ -5,7 +5,11 @@ from docx import Document as WordDocument
 from docx.table import Table
 from langchain_core.documents import Document
 
-MAX_CHUNK_CHARS = 1600
+from app.pilot_config import CONFIG
+
+
+WORD = CONFIG["word"]
+MAX_CHUNK_CHARS = WORD["max_chunk_chars"]
 
 
 def table_lines(table: Table) -> list[str]:
@@ -52,7 +56,7 @@ def parse_word(path: Path) -> list[Document]:
 
     documents: list[Document] = []
     for section, blocks in sections:
-        prefix = f"{title[:100]}｜{section[:200]}\n"
+        prefix = f"{title[:WORD['title_max_chars']]}｜{section[:WORD['section_max_chars']]}\n"
         budget = MAX_CHUNK_CHARS - len(prefix)
         packed: list[tuple[int, str]] = []
         size = 0

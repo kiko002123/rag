@@ -14,12 +14,16 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.pilot_config import CONFIG
 from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 
 logger = logging.getLogger(__name__)
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-QuestionText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+QuestionText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=CONFIG["api"]["question_max_chars"]),
+]
+RETRIEVAL = CONFIG["retrieval"]
 WEB_DIR = Path(__file__).with_name("web")
 VAGUE_REPORT = re.compile(
     r"^(?P<system>营收|[\u4e00-\u9fffA-Za-z0-9]{2,20}系统)?\s*报表"
@@ -53,7 +57,7 @@ class Question(BaseModel):
 
 
 class ChatQuestion(Question):
-    context: list[QuestionText] = Field(default_factory=list, max_length=5)
+    context: list[QuestionText] = Field(default_factory=list, max_length=CONFIG["api"]["context_max_messages"])
     selected_source_id: UUID | None = None
 
 
@@ -149,7 +153,7 @@ async def retrieve_candidates(request: Request, question: str) -> list[Candidate
 
     try:
         results = await request.app.state.vectors.asimilarity_search_with_score_by_vector(
-            vector, k=3, filter={"embedding_model": cases.model}
+            vector, k=RETRIEVAL["top_k"], filter={"embedding_model": cases.model}
         )
     except SQLAlchemyError as error:
         logger.warning("retrieval_failed %s", type(error).__name__)
@@ -190,14 +194,15 @@ async def submit_feedback(answer_id: UUID, body: Feedback, request: Request):
 @app.post("/ask")
 async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
     source = await get_source(body.selected_source_id, request) if body.selected_source_id is not None else None
-    search_context = body.context[:1] + body.context[1:][-2:]
-    query = "\n".join([*(item[:300] for item in search_context), body.question])
+    head, tail = RETRIEVAL["context_head_messages"], RETRIEVAL["context_tail_messages"]
+    search_context = body.context[:head] + body.context[head:][-tail:]
+    query = "\n".join([*(item[:RETRIEVAL["context_max_chars"]] for item in search_context), body.question])
     candidates = await retrieve_candidates(request, query)
     if source is not None:
         selected = next((item for item in candidates if item.chunk_id == source.chunk_id), None)
         if selected is None:
             selected = Candidate(**source.model_dump(), cosine_distance=None)
-        candidates = [selected, *(item for item in candidates if item.chunk_id != source.chunk_id)][:3]
+        candidates = [selected, *(item for item in candidates if item.chunk_id != source.chunk_id)][:RETRIEVAL["top_k"]]
     if not candidates:
         return AnswerResponse(
             status="insufficient_evidence",

@@ -5,6 +5,8 @@ WORKDIR /srv/rag
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+COPY config/pilot.yaml ./config/pilot.yaml
+COPY db/init.sql ./db/init.sql
 COPY scripts/smoke.py ./scripts/smoke.py
 USER 65532:65532
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]

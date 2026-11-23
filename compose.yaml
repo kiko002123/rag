@@ -1,6 +1,8 @@
 services:
   db:
-    image: ${RAG_PGVECTOR_IMAGE:-pgvector/pgvector:0.8.7-pg17}
+    extends:
+      file: ./config/compose.yaml
+      service: db
     environment:
       POSTGRES_DB: rag
       POSTGRES_USER: rag
@@ -8,32 +10,22 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/01-rag.sql:ro
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rag", "-d", "rag"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
 
   app:
+    extends:
+      file: ./config/compose.yaml
+      service: app
     build:
       context: .
-      args:
-        PYTHON_IMAGE: ${RAG_PYTHON_IMAGE:-python:3.12-slim}
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:${RAG_HTTP_PORT:-18080}:8000"
     environment:
       RAG_POSTGRES_PASSWORD: ${RAG_POSTGRES_PASSWORD:?set RAG_POSTGRES_PASSWORD}
       RAG_CHAT_BASE_URL: ${RAG_CHAT_BASE_URL:?set RAG_CHAT_BASE_URL}
       RAG_CHAT_API_KEY: ${RAG_CHAT_API_KEY:?set RAG_CHAT_API_KEY}
-      RAG_CHAT_MODEL: ${RAG_CHAT_MODEL:-qwen4-max}
       RAG_EMBEDDING_BASE_URL: ${RAG_EMBEDDING_BASE_URL:?set RAG_EMBEDDING_BASE_URL}
       RAG_EMBEDDING_API_KEY: ${RAG_EMBEDDING_API_KEY:?set RAG_EMBEDDING_API_KEY}
-      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-text-embedding-v4}
-      RAG_EMBEDDING_DIMENSIONS: ${RAG_EMBEDDING_DIMENSIONS:-512}
-      RAG_TIMEOUT_SECONDS: ${RAG_TIMEOUT_SECONDS:-30}
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
 
