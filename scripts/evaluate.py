@@ -202,10 +202,32 @@ def summary_row(rubric: Rubric, observation: dict, grade: Grade, failures: list[
     }
 
 
-def export(rubrics: list[Rubric], capture_data: dict, reviews: dict) -> tuple[dict, dict, list[tuple[str, str]]]:
+def evaluation_findings(grade: Grade, failures: list[str], expected_state: str) -> list[tuple[str, str]]:
+    findings = [(field, "request_failed") for field in failures]
+    if not grade.state_matches:
+        findings.append(("actual_state", "failed"))
+    if expected_state == "answer" and grade.gold_rank is None:
+        findings.append(("gold_rank", "missing"))
+    if grade.citation_valid is False:
+        findings.append(("citation_valid", "failed"))
+    if grade.entity_whitelist_valid is False:
+        findings.append(("entity_whitelist_valid", "failed"))
+    checks = {**{f"required_points.{point}": value for point, value in grade.points.items()}, **grade.conditions}
+    for field, value in checks.items():
+        if value is None:
+            findings.append((field, "pending"))
+        elif value is False:
+            findings.append((field, "failed"))
+    return findings
+
+
+def export(
+    rubrics: list[Rubric], capture_data: dict, reviews: dict,
+) -> tuple[dict, dict, list[tuple[str, str]], list[dict]]:
     summary = {**Trace.model_validate(capture_data["trace"]).model_dump(), "runs": []}
     template = {}
     pending = []
+    findings = []
     for index, observations in enumerate(capture_data["runs"], start=1):
         rows, review_run = [], {}
         for rubric, observation in zip(rubrics, observations, strict=True):
@@ -222,11 +244,14 @@ def export(rubrics: list[Rubric], capture_data: dict, reviews: dict) -> tuple[di
                 raise ValueError("Invalid manual judgment")
             grade = score(rubric, observation, review) if review else initial_grade
             pending.extend((rubric.id, field) for field in grade.pending)
-            rows.append(summary_row(rubric, observation, grade, request_failures(observation)))
+            failures = request_failures(observation)
+            rows.append(summary_row(rubric, observation, grade, failures))
+            findings.extend({"id": rubric.id, "run": index, "field": field, "result": result}
+                            for field, result in evaluation_findings(grade, failures, rubric.expected_state))
         if review_run:
             template[index] = review_run
         summary["runs"].append(rows)
-    return summary, template, list(dict.fromkeys(pending))
+    return summary, template, list(dict.fromkeys(pending)), findings
 
 
 def write_initial(path: Path, text: str) -> None:
@@ -252,7 +277,7 @@ def collect(args, paths: OutputPaths, rubrics: list[Rubric], trace: Trace) -> in
         "trace": trace.model_dump(),
         "runs": [[capture(args.base_url, rubric) for rubric in rubrics] for _ in range(args.repeat)],
     }
-    summary, template, _ = export(rubrics, capture_data, {})
+    summary, template, _, _ = export(rubrics, capture_data, {})
     write_initial(paths.capture, json.dumps(capture_data, ensure_ascii=False, indent=2) + "\n")
     write_initial(paths.manual, yaml.safe_dump(template, sort_keys=False))
     write_summary(paths.summary, summary)
@@ -278,9 +303,10 @@ def finalize(paths: OutputPaths, rubrics: list[Rubric], digest: str, real_suite:
     reviews = yaml.safe_load(paths.manual.read_bytes())
     if not isinstance(reviews, dict) or any(not isinstance(run, dict) for run in reviews.values()):
         raise ValueError("Invalid manual sheet")
-    summary, template, pending = export(rubrics, capture_data, reviews)
+    summary, template, pending, findings = export(rubrics, capture_data, reviews)
     if any(index not in template or not template[index].keys() >= review.keys() for index, review in reviews.items()):
         raise ValueError("Invalid manual sheet")
+    write_summary(paths.full / "findings.json", {"findings": findings})
     print_issues(pending)
     if pending:
         return 1
