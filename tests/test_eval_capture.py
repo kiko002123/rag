@@ -76,6 +76,13 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual({key: value for key, value in finalized.items() if key != "runs"},
                              {key: value for key, value in summary.items() if key != "runs"})
 
+            responses[2]["S-01"]["checks.0.supported"] = False
+            manual.write_text(yaml.safe_dump(responses), encoding="utf-8")
+            self.assertEqual(evaluate.main(["finalize", *options]), 0)
+            findings = json.loads((private / "findings.json").read_bytes())
+            self.assertIn({"id": "S-01", "run": 2, "field": "checks.0.supported", "result": "failed"},
+                          findings["findings"])
+
     def test_multi_turn_uses_original_context_and_final_candidates(self):
         case = direct_rubric()
         case["type"] = "multi_turn"

@@ -2,6 +2,18 @@
 
 以下命令由资料持有人在本地执行。真实判分输入置于仓库外的 `KB_EVAL_REAL_DIR`，语料和完整采集留在本地。模型访问按已获批准的范围执行。 [数据边界例外](adr/ADR-A-data-boundary-exception.md) · [题集分离](adr/ADR-B-dataset-separation.md) · [知识缺口台账](adr/ADR-C-evidence-gaps.md)
 
+## 一键检查与交接
+
+- **先跑合成检查**。Windows 下双击仓库中的 [p0-workflow.cmd](../scripts/p0-workflow.cmd)，或在仓库根运行 `.\scripts\p0-workflow.cmd verify`。Linux 可运行 `python3 -B -m scripts.p0_workflow verify`。入口使用已安装的项目依赖，执行 `make check` 的离线检查项，并含合成摘要正常对比和故意退化两个场景。
+- **有现成评测结果时**。找到结果目录下的 `summary/original.json` 和 `summary/expanded.json`。如果没有内容无关的快照标识记录，请从评测台账核实两组使用的快照，再提供标识，例如 `hist-original-r1` 和 `hist-expanded-r1`。未生成摘要时直接记录缺失。
+- **打包交接**。以下为 Windows 示例，把路径和快照标识换成已核实的本机值。输出目录应是仓库外尚未创建的新目录。
+
+```powershell
+.\scripts\p0-workflow.cmd handoff --baseline D:\Aiops\p0-private\runs\baseline --original-snapshot hist-original-r1 --expanded-snapshot hist-expanded-r1 --output D:\Aiops\p0-handoff
+```
+
+将生成的交接目录提供给项目 Agent。目录包含 `report.json` 和两组基线摘要；指定候选版时也包含两组候选摘要。需要对比 P0 候选版时增加 `--current <候选版运行目录>`。旧运行目录若没有 `snapshot-ids.json`，还需分别传入 `--current-original-snapshot` 和 `--current-expanded-snapshot`。有已签收的 flaky 或相邻名次决定时，可传 `--decisions <本地裁决文件>`。报告保留比较结论与逐题字段，比较失败会写出报告且返回非零。最终签收仍由项目负责人决定。
+
 ## 1. baseline-historical（18 题，P0 签收门禁）
 
 ### 步骤 1 · 在 Windows 用自然语言确认业务口径
@@ -23,7 +35,8 @@
 P0_REPO="$(git rev-parse --show-toplevel)"
 P0_PRIVATE="/absolute/path/p0-private"
 P0_DEPLOY_ENV="/absolute/path/rag-pilot.env"
-P0_HISTORICAL_DOCS="/absolute/path/historical-corpus"
+P0_ORIGINAL_DOCS="/absolute/path/original-historical-corpus"
+P0_EXPANDED_DOCS="/absolute/path/expanded-historical-corpus"
 export KB_EVAL_REAL_DIR="$P0_PRIVATE/dev-real"
 P0_STAMP="$(date +%Y%m%d-%H%M%S)"
 P0_TOOL_TREE="$P0_PRIVATE/worktrees/tools-$P0_STAMP"
@@ -31,12 +44,13 @@ P0_TOOL_TREE="$P0_PRIVATE/worktrees/tools-$P0_STAMP"
 umask 077
 mkdir -p "$KB_EVAL_REAL_DIR" "$(dirname "$P0_TOOL_TREE")"
 git -C "$P0_REPO" fetch origin refs/heads/master:refs/remotes/origin/master tag pilot-baseline-e5e9bb8
-P0_TOOL_COMMIT="$(git -C "$P0_REPO" rev-parse 'refs/remotes/origin/master^{commit}')"
+P0_TOOL_REF="REPLACE_WITH_APPROVED_TOOL_COMMIT"
+P0_TOOL_COMMIT="$(git -C "$P0_REPO" rev-parse "$P0_TOOL_REF^{commit}")"
 git -C "$P0_REPO" worktree add --detach "$P0_TOOL_TREE" "$P0_TOOL_COMMIT"
 test "$(git -C "$P0_TOOL_TREE" rev-parse HEAD)" = "$P0_TOOL_COMMIT"
 ```
 
-评测代码固定为刚从 Gitee 拉取的 `master` 提交。测试服务从独立工作树构建。以下函数也供第 2 节复用。
+`P0_TOOL_REF` 使用含一键工具且已确认的完整提交号。测试服务从独立工作树构建。以下函数也供第 2 节复用。
 
 ```bash
 p0_compose() {
@@ -87,65 +101,52 @@ p0_provenance() (
 )
 ```
 
-从 `pilot-baseline-e5e9bb8` 解析提交并核对完整 SHA。以下命令退出码为 `0` 后再继续。
+分别准备原题库和扩展题库的历史快照及不含内容的标识。先核验现存摘要；确实缺失且已确认真实资料、字段、提供方、用途及本地评测环境后，再执行下列命令。两个 Compose 项目和端口必须专用于本次评测。
+
+### 步骤 3 · 准备两组评测服务
+
+从 `pilot-baseline-e5e9bb8` 解析并核对提交。分别启动两组评测服务，导入各组已批准的语料。下面每条命令均需成功，再进入采集。
 
 ```bash
 P0_BASELINE_COMMIT="$(git -C "$P0_REPO" rev-parse 'refs/tags/pilot-baseline-e5e9bb8^{commit}')"
 test "$P0_BASELINE_COMMIT" = e5e9bb8a7872b30bcd25ad9fb014b51c40a7e0f0 &&
-  p0_start "$P0_BASELINE_COMMIT" "$P0_HISTORICAL_DOCS" 18081 "rag-p0-baseline-$P0_STAMP"
+  p0_start "$P0_BASELINE_COMMIT" "$P0_ORIGINAL_DOCS" 18081 "rag-p0-original-$P0_STAMP" &&
+  p0_ingest && p0_provenance
+P0_ORIGINAL_PROVENANCE="$P0_RUN/provenance.json"
+
+p0_start "$P0_BASELINE_COMMIT" "$P0_EXPANDED_DOCS" 18082 "rag-p0-expanded-$P0_STAMP" &&
+  p0_ingest && p0_provenance
+P0_EXPANDED_PROVENANCE="$P0_RUN/provenance.json"
 ```
 
-`p0_eval` 从 `master` 工作树加载脚本，借用已构建镜像的 Python 和依赖。发给被测服务的请求走该服务的环回端口。
+### 步骤 4 · 一键校验并采集两组
 
-### 步骤 3 · 校验生成的两组文件
-
-在按数据边界准备好的评测机上，将生成的 `original.yaml` 与 `expanded.yaml` 放在 `KB_EVAL_REAL_DIR`。按下面的命令复核两组各 9 条记录。
+在装有项目 Python 依赖的本机执行，保持 `KB_EVAL_REAL_DIR` 指向资料持有人目录。入口先校验两组输入，再从两个本地评测地址各采集三次，并写入快照标识。把下面示例标识替换为已经核实的标识。`--authorized` 表示本次评测已获得前述授权。
 
 ```bash
-p0_eval -m eval.datasets lint --real-suite original
-p0_eval -m eval.datasets lint --real-suite expanded
+P0_BASELINE_RUN="$P0_PRIVATE/runs/baseline-$P0_STAMP"
+cd "$P0_TOOL_TREE"
+python3 -B -m scripts.p0_workflow collect --kind baseline --authorized \
+  --run-dir "$P0_BASELINE_RUN" \
+  --original-url http://127.0.0.1:18081 --original-provenance "$P0_ORIGINAL_PROVENANCE" \
+  --original-snapshot hist-original-r1 \
+  --expanded-url http://127.0.0.1:18082 --expanded-provenance "$P0_EXPANDED_PROVENANCE" \
+  --expanded-snapshot hist-expanded-r1
 ```
 
-有 GNU Make 和相应 Python 依赖时，从评测工具工作树执行等效命令。
+摘要记录被测提交、工具提交、各组配置哈希、模型、日期和判分输入哈希。快照标识写在运行目录的 `snapshot-ids.json`。采集成功只证明请求完成。失败时先按输出的组别、题号和字段排查；保留本次运行，必要时用新的运行目录重试。
+
+### 步骤 5 · 完成人工待判并交接
+
+按两组各自的 `full/<组别>/manual.yaml` 在本地完成待判。`checks.N.supported` 表示引用能否支撑该动作；`forbidden.N` 表示答复是否遵守该禁项。填写后运行下列命令。`findings.json` 在各组 `full/` 下，只列题号、轮次、字段和结论，用于本地定位。待判补齐后可重跑 `finalize`。
 
 ```bash
-make -C "$P0_TOOL_TREE" eval-lint DATASET=baseline-historical SUITE=original
-make -C "$P0_TOOL_TREE" eval-lint DATASET=baseline-historical SUITE=expanded
+python3 -B -m scripts.p0_workflow finalize --run-dir "$P0_BASELINE_RUN"
+python3 -B -m scripts.p0_workflow handoff --baseline "$P0_BASELINE_RUN" \
+  --output "$P0_PRIVATE/handoffs/baseline-$P0_STAMP"
 ```
 
-校验退出码 `0` 表示通过。报错以制表符分隔题号和字段，`-` 表示文件或整体结构层级，列表下标从 `0` 开始。
-
-### 步骤 4 · 导入、记录追溯信息并各跑三次
-
-```bash
-p0_ingest
-p0_provenance
-```
-
-确认两条命令成功，再采集每组的三次结果。采集报错只显示题号和字段名，失败记录留在本地。
-
-```bash
-p0_eval -m scripts.evaluate collect --real-suite original \
-  --base-url "http://127.0.0.1:$P0_PORT" --output /runs --repeat 3 \
-  --provenance /runs/provenance.json
-p0_eval -m scripts.evaluate collect --real-suite expanded \
-  --base-url "http://127.0.0.1:$P0_PORT" --output /runs --repeat 3 \
-  --provenance /runs/provenance.json
-```
-
-摘要包含 `sut_commit`、`eval_tool_commit`、`config_sha256`、`embedding_model`、`generation_model`、`run_date` 和 `rubric_sha256`。配置哈希是展开后的 app/db 非秘密环境变量、镜像、构建参数、命令、入口和健康检查的规范化 SHA-256。摘要标识为 `dataset: baseline-historical`，`suite` 分别为 `original` 和 `expanded`。
-
-### 步骤 5 · 完成待判项目并交接
-
-按 `$P0_RUN/full/original/` 和 `$P0_RUN/full/expanded/` 内的采集，在各自 `manual.yaml` 里逐次把 `null` 填成 `true` 或 `false`。`checks.N.supported` 按引用能否支撑相应动作填写，`forbidden.N` 按是否遵守禁止项填写。
-
-```bash
-p0_eval -m scripts.evaluate finalize --real-suite original --output /runs
-p0_eval -m scripts.evaluate finalize --real-suite expanded --output /runs
-```
-
-- **回传** `$P0_RUN/summary/original.json` 和 `$P0_RUN/summary/expanded.json`。
-- **留在本地** 判分输入、`full/`、待判表、`provenance.json`、来源文档与部署环境文件。
+P0 候选版按步骤 3 准备该提交对应的两个独立评测实例，沿用相同的两组快照和判分输入。用 `collect --kind current` 采集到新的目录后执行 `finalize`，交接时再传 `--current <候选版运行目录>`。自动交接只读取和导出结构化摘要，语料、判分文件、原始采集和部署环境文件保留在本地。
 
 第 002 轮对照仅作历史参考。报告中须注明外部模型可能已经变化。P0 对比与签收在收到这两份摘要之后进行。
 
