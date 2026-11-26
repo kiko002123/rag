@@ -171,7 +171,7 @@ p0_eval -m eval.datasets worksheet --output /rubrics/dev-real-v2.yaml 1 2 3 4 5 
 
 填写 `id`、`type`、`turns`、`expected_state`、`gold`、`required_points`、`applicability`、`forbidden`，按状态填写 `clarify` 或 `insufficient`，再填写 `annotator`、`date` 与 `note`。现场口径缺少可定位出处时，由资料持有人在对应必答点标记 `evidence: missing`。该点排除在命中数、总数和人工待判项目之外。
 
-资料持有人在主仓库的 `$P0_REPO/eval/gaps.yaml` 本地登记必答点、所属案例、口径来源、确认时间及处理方式。处理方式为补案例修订或放弃。案例由资料持有人按版本流程修订和重新导入，之后再启用对应要点。 [知识缺口台账](adr/ADR-C-evidence-gaps.md)
+资料持有人在仓库外的本地 Markdown 或 Excel 台账登记必答点、所属案例、口径来源、确认时间及处理方式。处理方式为补案例修订或放弃。案例由资料持有人按版本流程修订和重新导入，之后再启用对应要点。 [知识缺口台账](adr/ADR-C-evidence-gaps.md)
 
 ### 步骤 2 · 单独校验并跑三次
 
