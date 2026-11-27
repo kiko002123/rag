@@ -3,9 +3,9 @@ from pathlib import Path
 
 from docx import Document as WordDocument
 from docx.table import Table
-from langchain_core.documents import Document
 
 from app.pilot_config import CONFIG
+from src.kb.domain import Chunk
 
 
 WORD = CONFIG["word"]
@@ -29,7 +29,7 @@ def table_lines(table: Table) -> list[str]:
     return lines
 
 
-def parse_word(path: Path) -> list[Document]:
+def parse_word(path: Path) -> list[Chunk]:
     word = WordDocument(path)
     sections: list[tuple[str, list[tuple[int, str]]]] = [("正文", [])]
     headings: list[tuple[int, str]] = []
@@ -54,7 +54,7 @@ def parse_word(path: Path) -> list[Document]:
             continue
         sections[-1][1].append((position, text))
 
-    documents: list[Document] = []
+    documents: list[Chunk] = []
     for section, blocks in sections:
         prefix = f"{title[:WORD['title_max_chars']]}｜{section[:WORD['section_max_chars']]}\n"
         budget = MAX_CHUNK_CHARS - len(prefix)
@@ -80,8 +80,8 @@ def make_document(
     section: str,
     prefix: str,
     blocks: list[tuple[int, str]],
-) -> Document:
-    return Document(
+) -> Chunk:
+    return Chunk(
         page_content=prefix + "\n".join(text for _, text in blocks),
         metadata={
             "case_id": path.stem,

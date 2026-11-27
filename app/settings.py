@@ -1,9 +1,10 @@
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-from pydantic import Field, HttpUrl, SecretStr, field_validator
+from pydantic import BaseModel, Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 from app.pilot_config import CONFIG, check_embedding_dimension
+from src.kb.domain import EmbeddingProvider, GenerationProvider
+from src.kb.providers.bailian import BailianEmbeddingProvider, BailianGenerationProvider
 
 
 class Settings(BaseSettings):
@@ -36,9 +37,9 @@ class Settings(BaseSettings):
             database=database["name"],
         )
 
-    def embeddings(self) -> OpenAIEmbeddings:
+    def embeddings(self) -> EmbeddingProvider:
         embedding = CONFIG["embedding"]
-        return OpenAIEmbeddings(
+        return BailianEmbeddingProvider(
             model=self.embedding_model,
             base_url=str(self.embedding_base_url),
             api_key=self.embedding_api_key,
@@ -50,9 +51,10 @@ class Settings(BaseSettings):
             max_retries=embedding["max_retries"],
         )
 
-    def chat(self) -> ChatOpenAI:
+    def chat(self, schema: type[BaseModel]) -> GenerationProvider:
         chat = CONFIG["chat"]
-        return ChatOpenAI(
+        return BailianGenerationProvider(
+            schema,
             model=self.chat_model,
             base_url=str(self.chat_base_url),
             api_key=self.chat_api_key,

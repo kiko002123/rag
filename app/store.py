@@ -3,12 +3,13 @@ import math
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from langchain_postgres import PGEngine, PGVectorStore
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.settings import Settings
 from app.word import parse_word
+from src.kb.domain import VectorIndex
+from src.kb.providers.pgvector import PgVectorIndex
 
 
 class InvalidEmbedding(ValueError):
@@ -31,13 +32,8 @@ class CaseStore:
         ):
             raise InvalidEmbedding("Embedding provider returned an invalid vector")
 
-    async def vector_store(self) -> PGVectorStore:
-        return await PGVectorStore.create(
-            engine=PGEngine.from_engine(self.engine),
-            table_name="rag_chunks",
-            embedding_service=self.embeddings,
-            metadata_columns=["source_file", "embedding_model"],
-        )
+    async def vector_store(self) -> VectorIndex:
+        return await PgVectorIndex.create(self.engine, self.embeddings)
 
     async def ingest(self, path: Path) -> int:
         documents = parse_word(path)

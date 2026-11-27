@@ -12,7 +12,7 @@ RUBRIC_ARG = --rubric "$(RUBRIC)"
 LINT_ARG = "$(RUBRIC)"
 endif
 
-.PHONY: check check-dimension lint-synthetic test eval-worksheet eval-lint eval-dev eval-finalize compare scan
+.PHONY: check check-dimension lint-synthetic test replay-pilot eval-worksheet eval-lint eval-dev eval-finalize compare scan
 
 check: check-dimension lint-synthetic test
 ifeq ($(SCAN),1)
@@ -27,6 +27,9 @@ lint-synthetic:
 
 test:
 	"$(PYTHON)" -m unittest discover -s tests
+
+replay-pilot:
+	"$(PYTHON)" -m unittest discover -s tests -p test_provider_replay.py -v
 
 eval-worksheet:
 	@"$(PYTHON)" -m eval.datasets worksheet --output "$(OUTPUT)" $(IDS)

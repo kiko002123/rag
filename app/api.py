@@ -6,17 +6,18 @@ from pathlib import Path
 from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from openai import APIError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
+from starlette.types import Lifespan
 
 from app.pilot_config import CONFIG
 from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
+from src.kb.domain import ProviderUnavailable
 
 logger = logging.getLogger(__name__)
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -122,22 +123,21 @@ async def lifespan(app: FastAPI):
         app.state.cases = CaseStore(engine, settings)
         app.state.vectors = await app.state.cases.vector_store()
         await app.state.cases.initialize_feedback()
-        app.state.chat = settings.chat().with_structured_output(Answer, method="json_schema", strict=True)
+        app.state.chat = settings.chat(Answer)
         yield
     finally:
         await engine.dispose()
 
 
-app = FastAPI(title="运维案例问答 RAG", lifespan=lifespan)
-app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
+router = APIRouter()
 
 
-@app.get("/", response_class=FileResponse, include_in_schema=False)
+@router.get("/", response_class=FileResponse, include_in_schema=False)
 async def assistant():
     return FileResponse(WEB_DIR / "index.html")
 
 
-@app.get("/health")
+@router.get("/health")
 async def health():
     return {"status": "ok"}
 
@@ -147,30 +147,30 @@ async def retrieve_candidates(request: Request, question: str) -> list[Candidate
     try:
         vector = await cases.embeddings.aembed_query(question)
         cases.validate_vectors([vector], 1)
-    except (APIError, InvalidEmbedding) as error:
-        logger.warning("embedding_failed %s", type(error).__name__)
+    except (ProviderUnavailable, InvalidEmbedding) as error:
+        logger.warning("embedding_failed %s", type(error.__cause__ or error).__name__)
         raise HTTPException(502, detail={"code": "embedding_unavailable", "message": "向量服务暂时不可用"}) from None
 
     try:
-        results = await request.app.state.vectors.asimilarity_search_with_score_by_vector(
-            vector, k=RETRIEVAL["top_k"], filter={"embedding_model": cases.model}
+        results = await request.app.state.vectors.search_by_vector(
+            vector, limit=RETRIEVAL["top_k"], embedding_model=cases.model,
         )
     except SQLAlchemyError as error:
         logger.warning("retrieval_failed %s", type(error).__name__)
         raise HTTPException(503, detail={"code": "retrieval_unavailable", "message": "案例库暂时不可用"}) from None
 
     return [
-        Candidate(chunk_id=doc.id, text=doc.page_content, cosine_distance=distance, **doc.metadata)
-        for doc, distance in results
+        Candidate(chunk_id=doc.id, text=doc.page_content, cosine_distance=doc.distance, **doc.metadata)
+        for doc in results
     ]
 
 
-@app.post("/retrieve")
+@router.post("/retrieve")
 async def retrieve(body: Question, request: Request) -> list[Candidate]:
     return await retrieve_candidates(request, body.question)
 
 
-@app.get("/sources/{chunk_id}")
+@router.get("/sources/{chunk_id}")
 async def get_source(chunk_id: UUID, request: Request) -> Source:
     row = await request.app.state.cases.source(chunk_id)
     if row is None:
@@ -183,7 +183,7 @@ async def get_source(chunk_id: UUID, request: Request) -> Source:
     )
 
 
-@app.post("/feedback/{answer_id}", status_code=204, response_class=Response)
+@router.post("/feedback/{answer_id}", status_code=204, response_class=Response)
 async def submit_feedback(answer_id: UUID, body: Feedback, request: Request):
     try:
         await request.app.state.cases.save_feedback(answer_id, body.rating)
@@ -191,7 +191,7 @@ async def submit_feedback(answer_id: UUID, body: Feedback, request: Request):
         raise HTTPException(503, detail="暂时无法保存反馈") from None
 
 
-@app.post("/ask")
+@router.post("/ask")
 async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
     source = await get_source(body.selected_source_id, request) if body.selected_source_id is not None else None
     head, tail = RETRIEVAL["context_head_messages"], RETRIEVAL["context_tail_messages"]
@@ -229,8 +229,8 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
         ])
         answer = Answer.model_validate(generated)
         answer.verify_citations(candidates)
-    except (APIError, ValueError) as error:
-        logger.warning("generation_failed %s", type(error).__name__)
+    except (ProviderUnavailable, ValueError) as error:
+        logger.warning("generation_failed %s", type(error.__cause__ or error).__name__)
         raise HTTPException(502, detail={
             "code": "generation_unavailable",
             "message": "回答暂时无法生成，可以先查看相关案例",
@@ -247,3 +247,13 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
             "具体是整张空白、部分缺数，还是有数但数值对不上？",
         ]
     return AnswerResponse(**answer.model_dump(), candidates=candidates)
+
+
+def create_app(service_lifespan: Lifespan[FastAPI] = lifespan) -> FastAPI:
+    application = FastAPI(title="运维案例问答 RAG", lifespan=service_lifespan)
+    application.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
+    application.include_router(router)
+    return application
+
+
+app = create_app()
