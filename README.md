@@ -47,17 +47,11 @@ ssh -N -L 18080:127.0.0.1:18080 user@linux-host
 
 默认试点使用合成案例。真实案例评测使用独立实例，按已确认的范围装载脱敏语料。 [数据流和验收标准](docs/technical-baseline.md) · [首轮评测方案](docs/evaluation-pilot.md)
 
-## 采集 PRD 评测结果
+## 本地评测
 
-启动并导入评测语料后，用 Python 3.12 运行下列命令。将端口设为评测实例端口，准备好输出目录。脚本依次采集检索、问答及引用原文，原始 JSON 留在本地，逐题按评分方案复核。
+Windows 在仓库根目录运行 `.\scripts\p6a-compare.cmd`，可离线比较两份合成摘要。已有两份同题集摘要时，指定 `--scope dev` 或 `--scope test`，并用 `--baseline` 和 `--current` 传入汇总文件。Linux 命令、开发汇总导出和退出码见 [P6a 评测摘要契约](docs/contracts/P6a评测摘要契约.md)。
 
-```sh
-python scripts/evaluate.py \
-  --base-url http://127.0.0.1:18081 \
-  --output ../rag-evaluation/api-results.json
-```
-
-评测扩展库时，增加 `--prd docs/evaluation-expansion.md`，并选择新的输出文件。合成案例可用 `python scripts/expanded_cases.py ../rag-evaluation/fixtures` 生成。
+采集和逐题判分使用 `python -m scripts.evaluate collect` 与 `python -m scripts.evaluate finalize`。真实资料和外部模型调用按获批范围执行，原始记录留在本地。历史基线执行与交接见 [P0 本地流程](docs/evaluation-p0-local.md)。
 
 ## 离线安装 Python 依赖
 

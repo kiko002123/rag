@@ -14,12 +14,14 @@ from urllib.request import Request, urlopen
 from uuid import UUID
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
-from eval.datasets.paths import REAL_SUITE_SIZE, REAL_SUITES, dataset_name, outside_repo, real_rubric
+from eval import p6a
+from eval.compare import Summary
+from eval.datasets.paths import HISTORICAL_SUITES, REAL_SUITE_SIZE, REAL_SUITES, dataset_name, outside_repo, real_rubric
 from eval.datasets.schema import Rubric, load_rubrics, print_issues
 from eval.judges.rule_judge import Action, Evidence, Grade, Reply, judge
-from eval.provenance import Provenance, Trace
+from eval.provenance import Digest, Provenance, Trace
 
 
 LEGACY_CONTEXT_LIMIT = 5
@@ -287,7 +289,17 @@ def collect(args, paths: OutputPaths, rubrics: list[Rubric], trace: Trace) -> in
     return int(bool(failures))
 
 
-def finalize(paths: OutputPaths, rubrics: list[Rubric], digest: str, real_suite: str | None) -> int:
+def finalize(
+    paths: OutputPaths, rubrics: list[Rubric], digest: str, real_suite: str | None,
+    *, p6a_snapshot_sha256: str | None = None,
+) -> int:
+    aggregate_path = paths.summary.parent / "p6a" / paths.summary.name
+    if p6a_snapshot_sha256 is not None:
+        if real_suite is not None:
+            outside_repo(aggregate_path)
+        if aggregate_path.exists() or aggregate_path.is_symlink():
+            print_issues([("-", "p6a_summary_exists")])
+            return 1
     capture_data = json.loads(paths.capture.read_bytes())
     try:
         trace = Trace.model_validate(capture_data["trace"])
@@ -311,6 +323,16 @@ def finalize(paths: OutputPaths, rubrics: list[Rubric], digest: str, real_suite:
     if pending:
         return 1
     write_summary(paths.summary, summary)
+    if p6a_snapshot_sha256 is not None:
+        try:
+            aggregate = p6a.dev_aggregate(Summary.model_validate(summary), findings, p6a_snapshot_sha256)
+        except p6a.IncompleteRun as error:
+            print_issues([("-", str(error))])
+            return 1
+        except ValidationError:
+            print_issues([("-", "p6a_summary_incomplete")])
+            return 1
+        write_summary(aggregate_path, aggregate.model_dump())
     return 0
 
 
@@ -322,12 +344,23 @@ def main(argv: list[str] | None = None) -> int:
     collector.add_argument("--repeat", type=int, choices=(1, 3), default=1)
     collector.add_argument("--provenance", type=Path)
     finalizer = commands.add_parser("finalize")
+    finalizer.add_argument("--p6a-snapshot-sha256", help="also write a P6a aggregate for a development run")
     for command in (collector, finalizer):
         paths = command.add_mutually_exclusive_group(required=True)
         paths.add_argument("--rubric", type=Path)
         paths.add_argument("--real-suite", choices=REAL_SUITES)
         command.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
+    snapshot = getattr(args, "p6a_snapshot_sha256", None)
+    if snapshot is not None:
+        if args.real_suite in HISTORICAL_SUITES:
+            print_issues([("-", "p6a_dataset")])
+            return 1
+        try:
+            snapshot = TypeAdapter(Digest).validate_python(snapshot)
+        except ValidationError:
+            print_issues([("-", "p6a_snapshot_sha256")])
+            return 1
     if args.command == "collect":
         try:
             provenance = Provenance.model_validate_json(args.provenance.read_bytes()) if args.provenance else None
@@ -362,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
             trace = Trace(**provenance.model_dump(), run_date=date.today().isoformat(), rubric_sha256=digest,
                           dataset=dataset, suite=args.real_suite if dataset == "baseline-historical" else None)
             return collect(args, paths, rubrics, trace)
-        return finalize(paths, rubrics, digest, args.real_suite)
+        return finalize(paths, rubrics, digest, args.real_suite, p6a_snapshot_sha256=snapshot)
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError, RecursionError):
         print_issues([("-", "manual" if args.command == "finalize" else "output")])
         return 1
