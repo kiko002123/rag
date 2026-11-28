@@ -1,18 +1,27 @@
 """Local source policy, preview and P2 verification commands."""
 
 import argparse
+import asyncio
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import yaml
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.pilot_config import CONFIG, check_embedding_dimension
 from src.kb.connector_check import connector_check
 from src.kb.connectors import ConnectorError
 from src.kb.connectors.local_folder import LocalFolder, linked
 from src.kb.connectors.policy import SourcePolicy, load_policies
+from src.kb.domain import ProviderUnavailable
+from src.kb.enrich import load_processing
 from src.kb.migration import mapping_plan
 from src.kb.parsing.word import InvalidWord, parse_word
+from src.kb.postgres_sync import database_url, synchronize_postgres
+from src.kb.providers.replay import Recording, ReplayProvider
 from src.kb.sync import preview
 from src.kb.test_storage import search_test_storage, synchronize
 
@@ -73,12 +82,16 @@ def parse_args(argv: list[str] | None):
     sources.add_parser("add").add_argument("--output", required=True, type=Path)
     connector = commands.add_parser("connector").add_subparsers(dest="action", required=True)
     connector.add_parser("test").add_argument("type", choices=CONNECTORS)
-    sync = commands.add_parser("sync", help="preview or apply to explicit local test storage")
+    sync = commands.add_parser("sync", help="preview or apply to explicitly selected test storage")
     sync.add_argument("--sources", required=True, type=Path)
     sync.add_argument("--source", required=True)
     destination = sync.add_mutually_exclusive_group(required=True)
     destination.add_argument("--dry-run", action="store_true")
     destination.add_argument("--test-state", type=Path)
+    destination.add_argument("--postgres-test", action="store_true")
+    sync.add_argument("--p3", action="store_true", help="apply the P3 enrichment policy and chunking rules")
+    sync.add_argument("--review-file", type=Path, help="local P3 review decisions bound to document hashes")
+    sync.add_argument("--replay", type=Path, help="offline model recording for PostgreSQL test sync")
     sync.add_argument("--approve", help="approval_id from source preview")
     search = commands.add_parser("search", help="search active chunks in local test storage")
     search.add_argument("--test-state", required=True, type=Path)
@@ -134,11 +147,31 @@ def execute(args) -> dict:
     connector = CONNECTORS[source.type]
     if args.command == "extract-media":
         return extract_media(connector, source, args.document_id, args.test_output)
+    if (args.review_file and not args.p3) or (args.replay and not args.postgres_test):
+        raise ConnectorError("p3_options_require_matching_mode")
     if args.dry_run:
         if args.approve is not None:
             raise ConnectorError("dry_run_cannot_apply")
-        return preview(connector, source)
+        return preview(connector, source, load_processing(args.review_file) if args.p3 else None)
+    if args.postgres_test:
+        if not args.p3 or not args.replay:
+            raise ConnectorError("postgres_test_requires_p3_and_replay")
+        return asyncio.run(postgres_test(args, connector, source), loop_factory=asyncio.SelectorEventLoop)
+    if args.p3:
+        raise ConnectorError("p3_requires_postgres_test_storage")
     return synchronize(connector, source, args.test_state, args.approve)
+
+
+async def postgres_test(args, connector: LocalFolder, source: SourcePolicy) -> dict:
+    url = database_url(os.environ.get("RAG_P3_TEST_DATABASE_URL", ""))
+    provider = ReplayProvider(Recording.load(args.replay))
+    engine = create_async_engine(url, hide_parameters=True)
+    try:
+        return await synchronize_postgres(engine, connector, source, load_processing(args.review_file), args.approve,
+                                          embeddings=provider, model=CONFIG["embedding"]["model"],
+                                          dimensions=check_embedding_dimension())
+    finally:
+        await engine.dispose()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -149,6 +182,10 @@ def main(argv: list[str] | None = None) -> int:
         result = {"status": "blocked", "reason": str(error)}
     except FileExistsError:
         result = {"status": "blocked", "reason": "output_exists"}
+    except ProviderUnavailable:
+        result = {"status": "blocked", "reason": "p3_model_replay_unavailable"}
+    except SQLAlchemyError:
+        result = {"status": "blocked", "reason": "postgres_test_error"}
     except (OSError, EOFError, ValueError, sqlite3.Error, yaml.YAMLError, RecursionError):
         result = {"status": "blocked", "reason": "local_input_or_storage_error"}
     print(json.dumps(result, sort_keys=True))

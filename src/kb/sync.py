@@ -5,16 +5,18 @@ import random
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import PurePosixPath
 
+from src.kb.chunking import cut_section
 from src.kb.connectors import ConnectorError, SourceDocumentRef, stable_id
 from src.kb.connectors.local_folder import Catalog, LocalFolder
 from src.kb.connectors.policy import SourcePolicy
+from src.kb.enrich import VERSION, Processing, action_risk, conditions, decorative
 from src.kb.parsing.redaction import DETERMINISTIC, Redaction
-from src.kb.parsing.word import PARSER_VERSION, InvalidWord, parse_word
+from src.kb.parsing.word import PARSER_VERSION, InvalidWord, ParsedWord, WordBlock, normalized_heading, parse_word
 
 
 SAMPLE_SIZE = 20
@@ -26,6 +28,8 @@ class PreparedBlock:
     chunk_id: str
     text: str
     position: int
+    metadata: dict = field(default_factory=dict)
+    embedding_text: str | None = None
 
 
 @dataclass
@@ -37,6 +41,7 @@ class PreparedDocument:
     blocks: list[PreparedBlock] = field(default_factory=list)
     signature: frozenset[str] = frozenset()
     duplicates: list[str] = field(default_factory=list)
+    parents: dict[str, str] = field(default_factory=dict)
 
     @property
     def eligible(self) -> bool:
@@ -52,9 +57,11 @@ class PreparedDocument:
         }
 
 
-def approval_id(source: SourcePolicy, catalog: Catalog) -> str:
+def approval_id(source: SourcePolicy, catalog: Catalog, processing: Processing | None = None) -> str:
     value = [source.fingerprint(), PARSER_VERSION,
              [[item.external_id, item.version_hint] for item in catalog.refs]]
+    if processing is not None:
+        value.append(processing.fingerprint)
     return sha256(json.dumps(value, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -87,7 +94,8 @@ def shingles(text: str) -> frozenset[str]:
                      for index in range(len(normalized) - SHINGLE_SIZE + 1))
 
 
-def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef, redaction: Redaction) -> PreparedDocument:
+def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef, redaction: Redaction,
+            processing: Processing | None = None) -> PreparedDocument:
     try:
         raw = connector.fetch(ref)
     except ConnectorError as error:
@@ -107,7 +115,7 @@ def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef
         result.issues.add("unrecognized_heading")
     if len(document.report.placeholders) > len(document.report.release_placeholders):
         result.issues.add("placeholder")
-    if document.report.image_positions:
+    if processing is None and document.report.image_positions:
         result.issues.add("image_requires_review")
         result.report["image_status"] = {
             "embedded": len(document.images),
@@ -129,22 +137,146 @@ def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef
     if sensitive and (source.redaction == "review" or not sensitive.keys() <= DETERMINISTIC):
         result.issues.add("sensitive_requires_review")
 
-    packed = []
-    ordinals = Counter()
+    scrubbed = []
     for block in document.blocks:
         sanitized, additional = redaction.mask(block.text)
         if additional and (source.redaction == "review" or not additional.keys() <= DETERMINISTIC):
             result.issues.add("sensitive_requires_review")
-        ordinals[block.section] += 1
-        packed.append(PreparedBlock(
-            stable_id(ref.document_id, block.section, ordinals[block.section]), sanitized, block.position,
-        ))
+        if sanitized.strip():
+            scrubbed.append(replace(block, text=sanitized))
+    if processing is not None:
+        packed = prepare_chunks(result, source, document, scrubbed, redaction, processing)
+    else:
+        packed = prepare_p2_blocks(ref, scrubbed)
     if sum(len(item.text) for item in packed) < source.minimum_chars:
         result.issues.add("minimum_chars")
     result.blocks = packed if not result.issues else []
     if result.blocks:
         result.signature = shingles(" ".join(block.text for block in result.blocks))
     return result
+
+
+def prepare_p2_blocks(ref: SourceDocumentRef, blocks: list[WordBlock]) -> list[PreparedBlock]:
+    packed = []
+    ordinals = Counter()
+    for block in blocks:
+        ordinals[block.section] += 1
+        packed.append(PreparedBlock(
+            stable_id(ref.document_id, block.section, ordinals[block.section]), block.text, block.position,
+        ))
+    return packed
+
+
+def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: ParsedWord,
+                   blocks: list[WordBlock], redaction: Redaction, processing: Processing) -> list[PreparedBlock]:
+    document_id = result.ref.document_id
+    review = processing.review(document_id, result.content_hash)
+
+    def scrub(text: str) -> str:
+        sanitized, hits = redaction.mask(text)
+        if hits and (source.redaction == "review" or not hits.keys() <= DETERMINISTIC):
+            result.issues.add("sensitive_requires_review")
+        return sanitized
+
+    stem = PurePosixPath(result.ref.external_id).stem
+    title = scrub(document.metadata.get("title") or stem)
+    if document.release_status == "unknown":
+        title = "[发布状态待确认] " + title
+    system = scrub(document.metadata.get("system") or source.system or "")
+    case_id = scrub(document.metadata.get("document_number") or stem)
+    sections = {section.key: section for section in document.report.sections}
+    groups = defaultdict(list)
+    for block in blocks:
+        groups[block.section].append(block)
+    kinds = {key: (processing.rules.section_aliases.get(normalized_heading(section.title), section.kind)
+                   if section.kind == "other" else section.kind) for key, section in sections.items()}
+    possible_types = {"常见问题": "faq", "操作规程": "sop", "产品手册": "manual", "运维案例": "case"}
+    recognized = {possible_types[key[-1][0]] for key in sections if key[-1][0] in possible_types}
+    if len(recognized) > 1 and not (review and review.doc_type):
+        result.issues.add("document_type_conflict")
+    doc_type = (review.doc_type if review and review.doc_type else
+                next(iter(recognized)) if len(recognized) == 1 else source.doc_type)
+    result.report["doc_type"] = doc_type
+    result.report["review_content_hash"] = result.content_hash
+    applies, excluded = [], []
+    for key, group in groups.items():
+        yes, no = conditions(group, all_applies=kinds.get(key) == "applicability")
+        applies.extend(yes)
+        excluded.extend(no)
+    if review:
+        if review.applies_when is not None:
+            applies = [scrub(text) for text in review.applies_when]
+        if review.not_applicable_when is not None:
+            excluded = [scrub(text) for text in review.not_applicable_when]
+
+    captions = defaultdict(list)
+    seen = set()
+    ignored = pending = 0
+    pending_images = []
+    section_order = sorted(document.report.sections, key=lambda section: section.position)
+    for image in document.images:
+        if image.digest in seen:
+            continue
+        seen.add(image.digest)
+        if decorative(image, processing):
+            ignored += 1
+            continue
+        caption = review.captions.get(image.digest) if review else None
+        if not caption or not caption.strip():
+            pending += 1
+            pending_images.append({"digest": image.digest, "position": image.position})
+            continue
+        key = next((section.key for section in reversed(section_order) if section.position <= image.position), ())
+        sanitized = scrub(caption)
+        if action_risk(sanitized, processing) in {"needs_privilege", "external_contact"}:
+            result.issues.add("image_requires_review")
+            pending += 1
+            pending_images.append({"digest": image.digest, "position": image.position})
+            continue
+        captions[key].append(sanitized)
+    if pending:
+        result.issues.add("image_requires_review")
+    result.report["image_status"] = {
+        "embedded": len(document.images), "deduplicated": len(seen), "filtered_decoration": ignored,
+        "unresolved": len(document.report.image_positions) - len(document.images), "pending_review": pending,
+        "review_items": pending_images,
+    }
+
+    result_chunks = []
+    risk_counts = Counter()
+    for key, group in groups.items():
+        heading = " / ".join(scrub(sections[key[:index]].title) for index in range(1, len(key) + 1)) or "正文"
+        section_kind = kinds.get(key, "other")
+        context = " > ".join(part for part in (title, heading, system) if part)
+        children = cut_section(document_id, key, group, processing)
+        if children:
+            result.parents[children[0].parent_id] = "\n".join(block.text for block in group)
+        for chunk in children:
+            risk = action_risk(chunk.text, processing)
+            risk_counts[risk] += 1
+            if risk in {"needs_privilege", "external_contact"}:
+                result.issues.add("high_risk_action" if risk == "needs_privilege" else "external_contact_action")
+            image_clues = captions.get(key, [])
+            metadata = {
+                "case_id": case_id, "title": title, "section": heading, "section_kind": section_kind,
+                "block_start": chunk.start, "block_end": chunk.end, "parent_id": chunk.parent_id,
+                "applies_when": list(dict.fromkeys(applies)), "not_applicable_when": list(dict.fromkeys(excluded)),
+                "action_risk": risk, "split_reason": chunk.split_reason, "doc_type": doc_type,
+                "release_status": document.release_status, "parser_version": PARSER_VERSION,
+                "chunker_version": VERSION,
+            }
+            if image_clues:
+                metadata["machine_generated_image_clues"] = len(image_clues)
+            embedding_text = "\n".join((context, chunk.text, *image_clues))
+            result_chunks.append(PreparedBlock(chunk.id, chunk.text, chunk.start, metadata, embedding_text))
+    low_confidence = {"heuristic_heading", "unrecognized_heading"}
+    if result.issues and result.issues <= low_confidence and (
+        (review and review.accept_low_confidence) or source.id in processing.reviews.batch_low_confidence_sources
+    ):
+        result.report["resolved_issues"] = sorted(result.issues)
+        result.issues.clear()
+    result.report["action_risks"] = dict(risk_counts)
+    return result_chunks
 
 
 def mark_duplicates(documents: list[PreparedDocument], percent: int) -> None:
@@ -170,15 +302,17 @@ def mark_duplicates(documents: list[PreparedDocument], percent: int) -> None:
             document.blocks.clear()
 
 
-def prepare_source(connector: LocalFolder, source: SourcePolicy, refs: list[SourceDocumentRef]) -> list[PreparedDocument]:
+def prepare_source(connector: LocalFolder, source: SourcePolicy, refs: list[SourceDocumentRef],
+                   processing: Processing | None = None) -> list[PreparedDocument]:
     redaction = Redaction.for_names(source.redaction_terms)
-    documents = [prepare(connector, source, ref, redaction) for ref in refs]
+    documents = [prepare(connector, source, ref, redaction, processing) for ref in refs]
     mark_duplicates(documents, source.near_duplicate_percent)
     return documents
 
 
 def source_report(
     source: SourcePolicy, catalog: Catalog, documents: list[PreparedDocument], *, sampled: bool,
+    processing: Processing | None = None,
 ) -> dict:
     eligible = [item for item in documents if item.eligible]
     sensitive = Counter()
@@ -192,7 +326,7 @@ def source_report(
         "source_id": source.id,
         "status": "blocked" if catalog.issues else "ready_for_review",
         "source_issues": catalog.issues,
-        "approval_id": approval_id(source, catalog) if source.confirmed_by and not catalog.issues else None,
+        "approval_id": approval_id(source, catalog, processing) if source.confirmed_by and not catalog.issues else None,
         "visibility_confirmed": bool(source.confirmed_by),
         "sampled": sampled,
         "counts": {
@@ -219,17 +353,34 @@ def source_report(
         "sensitive_categories": dict(sorted(sensitive.items())),
         "documents": [item.public() for item in documents],
     }
+    if processing is not None:
+        priority = (
+            ("sensitive", {"sensitive_requires_review"}),
+            ("action_risk", {"high_risk_action", "external_contact_action"}),
+            ("conflict", {"near_duplicate", "document_type_conflict"}),
+        )
+        queue = []
+        for item in documents:
+            reasons = item.issues - {"release_gate", "expired", "minimum_chars"}
+            if reasons:
+                rank, kind = next(((rank, kind) for rank, (kind, names) in enumerate(priority)
+                                   if reasons & names), (len(priority), "parse_or_low_confidence"))
+                queue.append((rank, item.ref.document_id, kind, sorted(reasons)))
+        result["review_queue"] = {"total": len(queue), "items": [
+            {"document_id": document_id, "kind": kind, "reasons": reasons}
+            for _, document_id, kind, reasons in sorted(queue)[:SAMPLE_SIZE]
+        ]}
     return result
 
 
-def preview(connector: LocalFolder, source: SourcePolicy) -> dict:
+def preview(connector: LocalFolder, source: SourcePolicy, processing: Processing | None = None) -> dict:
     catalog = connector.scan(source)
     if catalog.issues:
-        return source_report(source, catalog, [], sampled=False)
-    sampled = sample_refs(catalog.refs, approval_id(source, catalog))
+        return source_report(source, catalog, [], sampled=False, processing=processing)
+    sampled = sample_refs(catalog.refs, approval_id(source, catalog, processing))
     try:
-        documents = prepare_source(connector, source, sampled)
+        documents = prepare_source(connector, source, sampled, processing)
     except ConnectorError as error:
         catalog.issues.append(str(error))
-        return source_report(source, catalog, [], sampled=False)
-    return source_report(source, catalog, documents, sampled=len(sampled) < len(catalog.refs))
+        return source_report(source, catalog, [], sampled=False, processing=processing)
+    return source_report(source, catalog, documents, sampled=len(sampled) < len(catalog.refs), processing=processing)

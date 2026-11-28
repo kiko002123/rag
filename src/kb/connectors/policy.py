@@ -22,7 +22,7 @@ class SourcePolicy(BaseModel):
     permission_mode: Literal["all_visible"]
     confirmed_by: ShortText | None = None
     doc_type: Literal["case", "manual", "faq", "sop", "other"]
-    release_gate: Literal["published_only", "allow_unknown"]
+    release_gate: Literal["published_only", "allow_unknown"] = "published_only"
     include: list[ShortText] = Field(default_factory=lambda: ["*.docx"])
     exclude: list[ShortText] = Field(default_factory=list)
     restricted: list[ShortText] = Field(default_factory=list)

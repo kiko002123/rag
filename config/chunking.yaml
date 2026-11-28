@@ -1,0 +1,16 @@
+target_chars: 700
+soft_limit: 1000
+atomic_limit: 2500
+decorative_max_px: 64
+decorative_min_aspect: 0.12
+section_aliases:
+  适用范围: applicability
+  故障说明: symptom
+  核对步骤: steps
+  处理方法: steps
+  排查方法: diagnosis
+  预防措施: prevention
+risk_words:
+  needs_privilege: [冲正, 补销, 补录, 改库, 手工插入, 删除, 重启, 关闭服务, 启动服务, 修改, 更新, 写入, 提权, 授权, 执行, 运行, 恢复, 回滚, 切换, 清空, 停用, 强制, 提交, 重置, 导入, 杀掉]
+  external_contact: [联系供应商, 联系厂商, 对接银行, 联系外部, 发给客户]
+  read_only: [核对, 查看, 确认, 检查, 观察, 比对, 记录, 读取, 查阅, 查询, 验证, 获取, 收集, 检索, 测量]

@@ -50,6 +50,7 @@ class WordSection:
     parent_position: int | None
     method: str
     kind: str
+    title: str
 
 
 @dataclass(frozen=True)
@@ -361,7 +362,7 @@ def walk_word(raw: RawDocument, word, report: ParseReport) -> ParsedWord:
             normalized = normalized_heading(text) or unicodedata.normalize("NFKC", text)
             occurrence[prefix, normalized] += 1
             entry = WordSection(prefix + ((normalized, occurrence[prefix, normalized]),), level, position,
-                                anchor.position if anchor else None, method, kind)
+                                anchor.position if anchor else None, method, kind, text)
             stack.append(entry)
             report.sections.append(entry)
             if method == "bold":
