@@ -53,6 +53,10 @@ Windows 在仓库根目录运行 `.\scripts\p6a-compare.cmd`，可离线比较�
 
 采集和逐题判分使用 `python -m scripts.evaluate collect` 与 `python -m scripts.evaluate finalize`。真实资料和外部模型调用按获批范围执行，原始记录留在本地。历史基线执行与交接见 [P0 本地流程](docs/evaluation-p0-local.md)。
 
+## 本地 Word 来源体检
+
+`python -B -m src.kb connector test local_folder` 可离线验证 P2 的本地连接器。合成 Word 的生成、来源预检、临时同步、撤回及迁移对照见 [P2 本地来源接入契约](docs/contracts/P2本地来源接入契约.md)。
+
 ## 离线安装 Python 依赖
 
 如果虚拟机下载 PyPI 包遇到问题，在网络可用的环境下载适配目标 Linux 架构和 Python 3.12 的 wheel。将 `wheelhouse/` 和仓库的 `requirements.txt` 放在 Linux 上的单独目录。虚拟机需已有 `python:3.12-slim` 基础镜像。
