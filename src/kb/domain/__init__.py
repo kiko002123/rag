@@ -23,7 +23,7 @@ class RankedChunk:
     id: str | None
     page_content: str
     metadata: dict[str, object]
-    distance: float
+    distance: float | None
 
 
 Message = tuple[str, str]

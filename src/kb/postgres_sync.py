@@ -15,6 +15,8 @@ from src.kb.connectors.local_folder import LocalFolder
 from src.kb.connectors.policy import SourcePolicy
 from src.kb.domain import EmbeddingProvider
 from src.kb.enrich import Processing
+from src.kb.providers.pg_hybrid import TERMS_SCHEMA
+from src.kb.retrieval import index_signature, index_terms
 from src.kb.sync import PreparedDocument, approval_id, prepare_source, source_report
 
 
@@ -47,7 +49,7 @@ async def bootstrap(conn: AsyncConnection) -> None:
     if not await conn.scalar(text("SELECT to_regclass('rag_chunks') IS NOT NULL")):
         raise ConnectorError("initialize_pilot_test_schema_first")
     await conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('rag-p3-schema', 0))"))
-    for statement in TABLES:
+    for statement in (*TABLES, *TERMS_SCHEMA):
         await conn.execute(text(statement))
 
 
@@ -90,16 +92,21 @@ async def publish(conn: AsyncConnection, document: PreparedDocument, source: Sou
           AND langchain_metadata->>'kb_document_id' = :document"""), params)
     # Use a source-qualified synthetic label so legacy filename replacement cannot delete managed rows.
     basename = f"{source.id}/{chunks[0].metadata['title']}.docx"
-    history, records = [], []
+    history, records, keyword_rows = [], [], []
     for chunk, vector in zip(chunks, vectors, strict=True):
         metadata = {**chunk.metadata, "kb_source_id": source.id, "kb_document_id": document_id,
-                    "source_version": version, "content_hash": document.content_hash, "embedding_dim": dimensions}
+                    "source_version": version, "content_hash": document.content_hash, "embedding_dim": dimensions,
+                    "release_gate": source.release_gate}
         history.append({"id": chunk.chunk_id, "display_text": chunk.text, "metadata": metadata})
         records.append({"id": UUID(chunk.chunk_id), "content": chunk.text, "vector": json.dumps(vector),
                         "metadata": json.dumps(metadata, ensure_ascii=False), "file": basename, "model": model})
+        words = index_terms(chunk.embedding_text or chunk.text)
+        keyword_rows.append({"id": UUID(chunk.chunk_id), "terms": " ".join(words.tokens), "exact": list(words.exact)})
     await conn.execute(text("""INSERT INTO rag_chunks
         (langchain_id, content, embedding, langchain_metadata, source_file, embedding_model)
         VALUES (:id, :content, CAST(:vector AS vector), CAST(:metadata AS jsonb), :file, :model)"""), records)
+    await conn.execute(text("""INSERT INTO kb_p4_terms (chunk_id, terms, identifiers)
+        VALUES (:id, to_tsvector('simple', :terms), CAST(:exact AS text[]))"""), keyword_rows)
     await conn.execute(text("""INSERT INTO kb_p3_revisions
         (source_id, document_id, version, content_hash, status, blocks, chunk_ids)
         VALUES (:source, :document, :version, :hash, 'active', CAST(:blocks AS jsonb), CAST(:ids AS jsonb))"""),
@@ -121,7 +128,8 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
             await disable(conn, source.id)
             return source_report(source, catalog, [], sampled=False, processing=processing)
         ticket = approval_id(source, catalog, processing)
-        policy = sha256(json.dumps([source.fingerprint(), processing.fingerprint, model, dimensions]).encode()).hexdigest()
+        policy = sha256(json.dumps([source.fingerprint(), processing.fingerprint, model, dimensions,
+                                   index_signature()]).encode()).hexdigest()
         state = (await conn.execute(text("SELECT fingerprint, enabled FROM kb_p3_sources WHERE source_id = :source"),
                                     {"source": source.id})).mappings().one_or_none()
         if approval is not None and approval != ticket:

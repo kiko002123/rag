@@ -1,0 +1,98 @@
+"""Read P3's managed index by vector or by application-tokenized full text."""
+
+import json
+from uuid import UUID
+
+from sqlalchemy import bindparam, text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from src.kb.domain import RankedChunk
+from src.kb.retrieval import QueryScope, Terms
+
+
+TERMS_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS kb_p4_terms (
+           chunk_id uuid PRIMARY KEY REFERENCES rag_chunks(langchain_id) ON DELETE CASCADE,
+           terms tsvector NOT NULL, identifiers text[] NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS kb_p4_terms_gin ON kb_p4_terms USING gin (terms)",
+)
+ACTIVE_JOIN = """
+    FROM rag_chunks AS chunk
+    JOIN kb_p3_sources AS source ON source.source_id = chunk.langchain_metadata->>'kb_source_id'
+    JOIN kb_p3_revisions AS rev ON rev.document_id = chunk.langchain_metadata->>'kb_document_id'
+      AND rev.version::text = chunk.langchain_metadata->>'source_version' AND rev.source_id = source.source_id
+"""
+ELIGIBILITY = """
+    source.enabled AND rev.status = 'active'
+    AND (chunk.langchain_metadata->>'release_status' = 'published'
+      OR (chunk.langchain_metadata->>'release_status' = 'unknown'
+        AND chunk.langchain_metadata->>'release_gate' = 'allow_unknown'))
+"""
+FIELDS = "chunk.langchain_id, chunk.content, chunk.source_file, chunk.langchain_metadata"
+
+
+def filters(scope: QueryScope) -> tuple[str, dict]:
+    conditions = [ELIGIBILITY, "chunk.embedding_model = :model"]
+    parameters = {"model": scope.model}
+    if scope.system:
+        conditions.append("chunk.langchain_metadata->>'system' = :system")
+        parameters["system"] = scope.system
+    if scope.doc_type:
+        conditions.append("chunk.langchain_metadata->>'doc_type' = :doc_type")
+        parameters["doc_type"] = scope.doc_type
+    if scope.strict_project and scope.project:
+        conditions.append("chunk.langchain_metadata->>'project_key' = :project")
+        parameters["project"] = scope.project
+    return " AND ".join(conditions), parameters
+
+
+class PgHybridIndex:
+    def __init__(self, engine: AsyncEngine):
+        self.engine = engine
+
+    async def vector(self, vector: list[float], scope: QueryScope, limit: int) -> list[RankedChunk]:
+        condition, params = filters(scope)
+        query = text(f"""SELECT {FIELDS}, chunk.embedding <=> CAST(:embedding AS vector) AS distance
+            {ACTIVE_JOIN} WHERE {condition}
+            ORDER BY distance, chunk.langchain_id LIMIT :limit""")
+        return await self.search(query, {**params, "embedding": json.dumps(vector), "limit": limit})
+
+    async def keyword(self, terms: Terms, scope: QueryScope, limit: int) -> list[RankedChunk]:
+        if not terms.tokens:
+            return []
+        condition, params = filters(scope)
+        query = text(f"""SELECT {FIELDS}, NULL AS distance,
+              cardinality(ARRAY(SELECT unnest(words.identifiers) INTERSECT
+                                SELECT unnest(CAST(:exact AS text[])))) AS exact_matches,
+              ts_rank_cd(words.terms, to_tsquery('simple', :query)) AS term_rank
+            {ACTIVE_JOIN} JOIN kb_p4_terms AS words ON words.chunk_id = chunk.langchain_id
+            WHERE {condition} AND words.terms @@ to_tsquery('simple', :query)
+            ORDER BY exact_matches DESC, term_rank DESC, chunk.langchain_id LIMIT :limit""")
+        return await self.search(query, {**params, "query": " | ".join(terms.tokens),
+                                         "exact": list(terms.exact), "limit": limit})
+
+    async def search(self, query, params: dict) -> list[RankedChunk]:
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(query, params)).mappings().all()
+        return [RankedChunk(str(row["langchain_id"]), row["content"],
+                            {**row["langchain_metadata"], "source_file": row["source_file"]}, row["distance"])
+                for row in rows]
+
+    async def parents(self, chunks: list[RankedChunk]) -> dict[str, str]:
+        ids = [UUID(chunk.id) for chunk in chunks if chunk.id and chunk.metadata.get("parent_id")]
+        if not ids:
+            return {}
+        query = text(f"""SELECT chunk.langchain_id, rev.blocks->'parents'->>
+                          (chunk.langchain_metadata->>'parent_id') AS parent
+            {ACTIVE_JOIN} WHERE {ELIGIBILITY} AND chunk.langchain_id IN :ids""").bindparams(
+                bindparam("ids", expanding=True))
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(query, {"ids": ids})).all()
+        return {str(chunk_id): parent for chunk_id, parent in rows if parent}
+
+    async def source(self, chunk_id: UUID, model: str):
+        condition, params = filters(QueryScope(model=model))
+        async with self.engine.connect() as conn:
+            result = await conn.execute(text(f"""SELECT chunk.content, chunk.source_file, chunk.langchain_metadata
+                {ACTIVE_JOIN} WHERE {condition} AND chunk.langchain_id = :id"""), {**params, "id": chunk_id})
+            return result.mappings().one_or_none()

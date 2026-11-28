@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import math
 import os
 import sqlite3
 from pathlib import Path
@@ -21,7 +22,9 @@ from src.kb.enrich import load_processing
 from src.kb.migration import mapping_plan
 from src.kb.parsing.word import InvalidWord, parse_word
 from src.kb.postgres_sync import database_url, synchronize_postgres
+from src.kb.providers.pg_hybrid import PgHybridIndex
 from src.kb.providers.replay import Recording, ReplayProvider
+from src.kb.retrieval import PROFILES, HybridRetriever, load_retrieval
 from src.kb.sync import preview
 from src.kb.test_storage import search_test_storage, synchronize
 
@@ -93,9 +96,13 @@ def parse_args(argv: list[str] | None):
     sync.add_argument("--review-file", type=Path, help="local P3 review decisions bound to document hashes")
     sync.add_argument("--replay", type=Path, help="offline model recording for PostgreSQL test sync")
     sync.add_argument("--approve", help="approval_id from source preview")
-    search = commands.add_parser("search", help="search active chunks in local test storage")
-    search.add_argument("--test-state", required=True, type=Path)
-    search.add_argument("--source", required=True)
+    search = commands.add_parser("search", help="search active chunks in isolated test storage")
+    lookup = search.add_mutually_exclusive_group(required=True)
+    lookup.add_argument("--test-state", type=Path)
+    lookup.add_argument("--postgres-test", action="store_true")
+    search.add_argument("--source")
+    search.add_argument("--profile", choices=PROFILES)
+    search.add_argument("--replay", type=Path)
     search.add_argument("--query", required=True)
     migrate = commands.add_parser("migrate-legacy", help="map an exported legacy filename list")
     migrate.add_argument("--sources", required=True, type=Path)
@@ -137,6 +144,12 @@ def execute(args) -> dict:
     if args.command == "connector":
         return connector_check(CONNECTORS[args.type])
     if args.command == "search":
+        if args.postgres_test:
+            if not args.replay or not args.profile or args.source:
+                raise ConnectorError("postgres_search_requires_profile_and_replay")
+            return asyncio.run(postgres_search(args), loop_factory=asyncio.SelectorEventLoop)
+        if not args.source or args.profile or args.replay:
+            raise ConnectorError("sqlite_search_requires_source")
         return {"status": "searched", "hits": search_test_storage(args.test_state, args.source, args.query)}
     policies = load_policies(args.sources)
     if args.command == "migrate-legacy":
@@ -170,6 +183,26 @@ async def postgres_test(args, connector: LocalFolder, source: SourcePolicy) -> d
         return await synchronize_postgres(engine, connector, source, load_processing(args.review_file), args.approve,
                                           embeddings=provider, model=CONFIG["embedding"]["model"],
                                           dimensions=check_embedding_dimension())
+    finally:
+        await engine.dispose()
+
+
+async def postgres_search(args) -> dict:
+    if not args.query.strip():
+        raise ConnectorError("empty_search")
+    provider = ReplayProvider(Recording.load(args.replay))
+    vector = await provider.aembed_query(args.query)
+    if len(vector) != check_embedding_dimension() or not any(vector) or not all(math.isfinite(x) for x in vector):
+        raise ConnectorError("invalid_query_embedding")
+    engine = create_async_engine(database_url(os.environ.get("RAG_P3_TEST_DATABASE_URL", "")), hide_parameters=True)
+    try:
+        retrieve = HybridRetriever(PgHybridIndex(engine), load_retrieval(), args.profile,
+                                   CONFIG["embedding"]["model"], provider)
+        found = await retrieve.search(args.query, vector)
+        return {"status": "searched", "profile": args.profile, "hits": [hit.id for hit in found.chunks],
+                "vector_ids": found.vector_ids, "vector_distances": found.vector_distances,
+                "keyword_ids": found.keyword_ids,
+                "relaxed_filters": found.relaxed_filters, "rerank_scores": found.rerank_scores}
     finally:
         await engine.dispose()
 

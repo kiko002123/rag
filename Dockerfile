@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY src/kb ./src/kb
 COPY config/pilot.yaml ./config/pilot.yaml
+COPY config/chunking.yaml config/retrieval.yaml config/lexicon.txt ./config/
 COPY db/init.sql ./db/init.sql
 COPY scripts/smoke.py ./scripts/smoke.py
 USER 65532:65532

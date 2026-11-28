@@ -34,6 +34,7 @@ class SourcePolicy(BaseModel):
     source_priority: int = Field(default=0, ge=0)
     system: ShortText | None = None
     project: ShortText | None = None
+    project_search_key: SourceID | None = None
 
     @field_validator("include", "exclude", "restricted")
     @classmethod
@@ -43,7 +44,8 @@ class SourcePolicy(BaseModel):
         return values
 
     def fingerprint(self) -> str:
-        value = json.dumps(self.model_dump(), sort_keys=True, ensure_ascii=False).encode("utf-8")
+        excluded = {"project_search_key"} if self.project_search_key is None else set()
+        value = json.dumps(self.model_dump(exclude=excluded), sort_keys=True, ensure_ascii=False).encode("utf-8")
         return sha256(value).hexdigest()
 
 

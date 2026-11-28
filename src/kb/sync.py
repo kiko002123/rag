@@ -17,6 +17,7 @@ from src.kb.connectors.policy import SourcePolicy
 from src.kb.enrich import VERSION, Processing, action_risk, conditions, decorative
 from src.kb.parsing.redaction import DETERMINISTIC, Redaction
 from src.kb.parsing.word import PARSER_VERSION, InvalidWord, ParsedWord, WordBlock, normalized_heading, parse_word
+from src.kb.retrieval import index_signature, normalize
 
 
 SAMPLE_SIZE = 20
@@ -61,7 +62,7 @@ def approval_id(source: SourcePolicy, catalog: Catalog, processing: Processing |
     value = [source.fingerprint(), PARSER_VERSION,
              [[item.external_id, item.version_hint] for item in catalog.refs]]
     if processing is not None:
-        value.append(processing.fingerprint)
+        value.extend((processing.fingerprint, index_signature()))
     return sha256(json.dumps(value, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -263,7 +264,8 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
                 "applies_when": list(dict.fromkeys(applies)), "not_applicable_when": list(dict.fromkeys(excluded)),
                 "action_risk": risk, "split_reason": chunk.split_reason, "doc_type": doc_type,
                 "release_status": document.release_status, "parser_version": PARSER_VERSION,
-                "chunker_version": VERSION,
+                "chunker_version": VERSION, "system": normalize(system) or None,
+                "project_key": source.project_search_key,
             }
             if image_clues:
                 metadata["machine_generated_image_clues"] = len(image_clues)

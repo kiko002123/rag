@@ -1,7 +1,9 @@
 import json
 import logging
+import os
 import re
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
@@ -14,10 +16,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 from starlette.types import Lifespan
 
-from app.pilot_config import CONFIG
+from app.pilot_config import CONFIG, check_embedding_dimension
 from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 from src.kb.domain import ProviderUnavailable
+from src.kb.postgres_sync import database_url
+from src.kb.providers.pg_hybrid import PgHybridIndex
+from src.kb.providers.replay import Recording, ReplayProvider
+from src.kb.retrieval import PROFILES, HybridRetriever, analyze_query, load_retrieval
 
 logger = logging.getLogger(__name__)
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -115,8 +121,44 @@ class AnswerResponse(Answer):
     candidates: list[Candidate]
 
 
+@dataclass(frozen=True)
+class ReplaySettings:
+    provider: ReplayProvider
+    embedding_model: str = CONFIG["embedding"]["model"]
+    embedding_dimensions: str = str(CONFIG["embedding"]["dim"])
+
+    def embeddings(self):
+        return self.provider
+
+
+@asynccontextmanager
+async def replay_lifespan(app: FastAPI, profile: str):
+    if profile not in PROFILES:
+        raise ValueError("Invalid P4 test profile")
+    url = database_url(os.environ["RAG_P3_TEST_DATABASE_URL"])
+    provider = ReplayProvider(Recording.load(Path(os.environ["RAG_P4_TEST_REPLAY"])))
+    check_embedding_dimension()
+    settings = ReplaySettings(provider)
+    engine = create_async_engine(url, hide_parameters=True)
+    try:
+        app.state.cases = CaseStore(engine, settings)
+        await app.state.cases.initialize_feedback()
+        app.state.retrieval = HybridRetriever(PgHybridIndex(engine), load_retrieval(), profile,
+                                              settings.embedding_model, provider)
+        app.state.chat = provider
+        yield
+    finally:
+        await engine.dispose()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    profile = os.environ.get("RAG_P4_TEST_PROFILE")
+    app.state.retrieval = None
+    if profile:
+        async with replay_lifespan(app, profile):
+            yield
+        return
     settings = Settings()
     engine = create_async_engine(settings.database_url(), hide_parameters=True)
     try:
@@ -142,7 +184,7 @@ async def health():
     return {"status": "ok"}
 
 
-async def retrieve_candidates(request: Request, question: str) -> list[Candidate]:
+async def find_candidates(request: Request, question: str):
     cases: CaseStore = request.app.state.cases
     try:
         vector = await cases.embeddings.aembed_query(question)
@@ -152,9 +194,15 @@ async def retrieve_candidates(request: Request, question: str) -> list[Candidate
         raise HTTPException(502, detail={"code": "embedding_unavailable", "message": "向量服务暂时不可用"}) from None
 
     try:
-        results = await request.app.state.vectors.search_by_vector(
-            vector, limit=RETRIEVAL["top_k"], embedding_model=cases.model,
-        )
+        retrieval = getattr(request.app.state, "retrieval", None)
+        search = None
+        if retrieval is not None:
+            search = await retrieval.search(question, vector, limit=RETRIEVAL["top_k"])
+            results = search.chunks
+        else:
+            results = await request.app.state.vectors.search_by_vector(
+                vector, limit=RETRIEVAL["top_k"], embedding_model=cases.model,
+            )
     except SQLAlchemyError as error:
         logger.warning("retrieval_failed %s", type(error).__name__)
         raise HTTPException(503, detail={"code": "retrieval_unavailable", "message": "案例库暂时不可用"}) from None
@@ -162,7 +210,12 @@ async def retrieve_candidates(request: Request, question: str) -> list[Candidate
     return [
         Candidate(chunk_id=doc.id, text=doc.page_content, cosine_distance=doc.distance, **doc.metadata)
         for doc in results
-    ]
+    ], search
+
+
+async def retrieve_candidates(request: Request, question: str) -> list[Candidate]:
+    candidates, _ = await find_candidates(request, question)
+    return candidates
 
 
 @router.post("/retrieve")
@@ -172,7 +225,8 @@ async def retrieve(body: Question, request: Request) -> list[Candidate]:
 
 @router.get("/sources/{chunk_id}")
 async def get_source(chunk_id: UUID, request: Request) -> Source:
-    row = await request.app.state.cases.source(chunk_id)
+    retrieval = getattr(request.app.state, "retrieval", None)
+    row = await (retrieval.source(chunk_id) if retrieval is not None else request.app.state.cases.source(chunk_id))
     if row is None:
         raise HTTPException(404, detail="未找到该引用")
     return Source(
@@ -197,7 +251,19 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
     head, tail = RETRIEVAL["context_head_messages"], RETRIEVAL["context_tail_messages"]
     search_context = body.context[:head] + body.context[head:][-tail:]
     query = "\n".join([*(item[:RETRIEVAL["context_max_chars"]] for item in search_context), body.question])
-    candidates = await retrieve_candidates(request, query)
+    retrieval = getattr(request.app.state, "retrieval", None)
+    if retrieval is None:
+        candidates, search = await retrieve_candidates(request, query), None
+    else:
+        candidates, search = await find_candidates(request, query)
+    scope = analyze_query(query) if retrieval is not None and retrieval.profile == "filtered" else None
+    if search and search.relaxed_filters and candidates:
+        return AnswerResponse(status="clarify", message="候选出处的适用范围需要确认。", checks=[],
+                              missing_information=["请确认系统和所需文档类型。"], candidates=candidates)
+    if source and scope and (scope.system or scope.doc_type or (scope.project and retrieval.config.strict_project)) and all(
+        source.chunk_id != candidate.chunk_id for candidate in candidates
+    ):
+        source = None
     if source is not None:
         selected = next((item for item in candidates if item.chunk_id == source.chunk_id), None)
         if selected is None:
@@ -216,15 +282,23 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
         {"id": str(candidate.chunk_id), "text": candidate.text}
         for candidate in candidates
     ]
+    if search:
+        for item in evidence:
+            parent = search.parents.get(item["id"])
+            if parent and parent != item["text"]:
+                item["parent_context"] = parent
     prompt_data = {"question": body.question, "sources": evidence}
     if body.context:
         prompt_data["earlier_user_messages"] = body.context
     if source is not None:
         prompt_data["selected_source_id"] = str(source.chunk_id)
     payload = json.dumps(prompt_data, ensure_ascii=False)
+    system_prompt = ANSWER_PROMPT
+    if any("parent_context" in item for item in evidence):
+        system_prompt += "\nparent_context 只用于判断适用背景。核对动作的引用必须由对应的 text 支持。"
     try:
         generated = await request.app.state.chat.ainvoke([
-            ("system", ANSWER_PROMPT),
+            ("system", system_prompt),
             ("human", f"请处理以下案例问答请求。\n{payload}\n结合适用条件给出约定格式的答复。"),
         ])
         answer = Answer.model_validate(generated)
