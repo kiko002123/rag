@@ -12,7 +12,7 @@ import yaml
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.pilot_config import CONFIG, check_embedding_dimension
+from app.pilot_config import CONFIG, ROOT, check_embedding_dimension
 from src.kb.connector_check import connector_check
 from src.kb.connectors import ConnectorError
 from src.kb.connectors.local_folder import LocalFolder, linked
@@ -20,6 +20,7 @@ from src.kb.connectors.policy import SourcePolicy, load_policies
 from src.kb.domain import ProviderUnavailable
 from src.kb.enrich import load_processing
 from src.kb.migration import mapping_plan
+from src.kb.ocr import Tesseract
 from src.kb.parsing.word import InvalidWord, parse_word
 from src.kb.postgres_sync import database_url, synchronize_postgres
 from src.kb.providers.pg_hybrid import PgHybridIndex
@@ -94,6 +95,8 @@ def parse_args(argv: list[str] | None):
     destination.add_argument("--postgres-test", action="store_true")
     sync.add_argument("--p3", action="store_true", help="apply the P3 enrichment policy and chunking rules")
     sync.add_argument("--review-file", type=Path, help="local P3 review decisions bound to document hashes")
+    sync.add_argument("--ocr", action="store_true", help="recognize embedded images locally during a P3 dry-run")
+    sync.add_argument("--ocr-review-output", type=Path, help="new local YAML file for redacted, unapproved OCR drafts")
     sync.add_argument("--replay", type=Path, help="offline model recording for PostgreSQL test sync")
     sync.add_argument("--approve", help="approval_id from source preview")
     search = commands.add_parser("search", help="search active chunks in isolated test storage")
@@ -138,6 +141,29 @@ def extract_media(connector: LocalFolder, source: SourcePolicy, document_id: str
     return {"status": "extracted", "images": len(parsed.images), "positions": [image.position for image in parsed.images]}
 
 
+def ocr_preview(args, connector: LocalFolder, source: SourcePolicy) -> dict:
+    output = args.ocr_review_output
+    if output is not None:
+        output = output.absolute()
+        resolved = output.resolve()
+        if (output.drive.startswith("\\\\") or output.suffix.lower() not in {".yaml", ".yml"}
+                or resolved.is_relative_to(ROOT.resolve()) or resolved.is_relative_to(Path(source.path).resolve())
+                or not output.parent.is_dir() or any(linked(item) for item in (output, *output.parents))):
+            raise ConnectorError("invalid_ocr_review_output")
+        if output.exists():
+            raise FileExistsError(output)
+    drafts = {} if output else None
+    processing = load_processing(args.review_file, ocr=Tesseract.from_environment())
+    report = preview(connector, source, processing, ocr_drafts=drafts)
+    if drafts:
+        with os.fdopen(os.open(output, flags=os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode=0o600),
+                       "w", encoding="utf-8", newline="\n") as handle:
+            yaml.safe_dump({"ocr_drafts": drafts}, handle, sort_keys=False, allow_unicode=True)
+    if output is not None:
+        report["ocr_draft_documents"] = len(drafts)
+    return report
+
+
 def execute(args) -> dict:
     if args.command == "sources":
         return add_source(args.output)
@@ -162,9 +188,13 @@ def execute(args) -> dict:
         return extract_media(connector, source, args.document_id, args.test_output)
     if (args.review_file and not args.p3) or (args.replay and not args.postgres_test):
         raise ConnectorError("p3_options_require_matching_mode")
+    if (args.ocr and not (args.p3 and args.dry_run)) or (args.ocr_review_output and not args.ocr):
+        raise ConnectorError("ocr_requires_p3_dry_run")
     if args.dry_run:
         if args.approve is not None:
             raise ConnectorError("dry_run_cannot_apply")
+        if args.ocr:
+            return ocr_preview(args, connector, source)
         return preview(connector, source, load_processing(args.review_file) if args.p3 else None)
     if args.postgres_test:
         if not args.p3 or not args.replay:

@@ -4,13 +4,12 @@ import re
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
-from docx.image.exceptions import InvalidImageStreamError, UnexpectedEndOfFileError, UnrecognizedImageError
-from docx.image.image import Image
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from src.kb.ocr import MAX_OCR_CHARS, OcrEngine, image_dimensions
 from src.kb.parsing.word import WordImage
 
 
@@ -28,6 +27,10 @@ class Review(BaseModel):
     applies_when: list[str] | None = None
     not_applicable_when: list[str] | None = None
     captions: dict[str, str] = Field(default_factory=dict)
+    ocr_text: dict[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")],
+                   Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_OCR_CHARS)]] = (
+        Field(default_factory=dict)
+    )
     doc_type: Literal["case", "manual", "faq", "sop", "other"] | None = None
     accept_low_confidence: bool = False
 
@@ -66,19 +69,23 @@ class Processing:
     rules: Rules
     reviews: Reviews
     fingerprint: str
+    ocr: OcrEngine | None = None
 
     def review(self, document_id: str, content_hash: str) -> Review | None:
         review = self.reviews.documents.get(document_id)
         return review if review and review.content_hash == content_hash else None
 
 
-def load_processing(review_file: Path | None = None) -> Processing:
+def load_processing(review_file: Path | None = None, *, ocr: OcrEngine | None = None) -> Processing:
     settings = CONFIG_PATH.read_bytes()
     raw_reviews = review_file.read_bytes() if review_file else b"{}"
     rules = Rules.model_validate(yaml.safe_load(settings))
     reviews = Reviews.model_validate(yaml.safe_load(raw_reviews))
-    fingerprint = sha256(b"\0".join((VERSION.encode(), settings, raw_reviews))).hexdigest()
-    return Processing(rules, reviews, fingerprint)
+    inputs = [VERSION.encode(), settings, raw_reviews]
+    if ocr is not None:
+        inputs.append(ocr.signature.encode())
+    fingerprint = sha256(b"\0".join(inputs)).hexdigest()
+    return Processing(rules, reviews, fingerprint, ocr)
 
 
 def action_risk(text: str, processing: Processing) -> str:
@@ -102,12 +109,10 @@ def conditions(chunks, *, all_applies: bool = False) -> tuple[tuple[str, ...], t
     return tuple(dict.fromkeys(applicable)), tuple(dict.fromkeys(excluded))
 
 
-def decorative(image: WordImage, processing: Processing) -> bool:
-    try:
-        parsed = Image.from_blob(image.content)
-        short, long = sorted((parsed.px_width, parsed.px_height))
-        return (long <= processing.rules.decorative_max_px
-                or short / long < processing.rules.decorative_min_aspect)
-    except (ValueError, ZeroDivisionError, IndexError, OSError, InvalidImageStreamError,
-            UnexpectedEndOfFileError, UnrecognizedImageError):
+def decorative(image: WordImage, processing: Processing, *, allow_text_strip: bool = False) -> bool:
+    dimensions = image_dimensions(image)
+    if dimensions is None:
         return False
+    shorter, longer = sorted(dimensions)
+    return (longer <= processing.rules.decorative_max_px
+            or (not allow_text_strip and shorter / longer < processing.rules.decorative_min_aspect))
