@@ -1,0 +1,168 @@
+- id: S-11
+  type: direct
+  turns:
+    - user: The observatory's beacon is unlit with power available. What should I check?
+  expected_state: answer
+  gold:
+    locators:
+      - doc: SYN-BEACON
+        heading_path: [Hardware, Beacon checks]
+    legacy_chunk_ids: []
+  required_points:
+    - id: p1
+      kind: action
+      text: Check the indicator's connector.
+      check: keywords
+      all_of: [{any_of: [connector, plug]}]
+    - id: p2
+      kind: action
+      text: Compare the power signal to the rated reading.
+      check: keywords
+      all_of: [{any_of: [power]}, {any_of: [rated, expected]}]
+    - id: p3
+      kind: escalation
+      text: Escalate to the bench technician if the connector and power are confirmed.
+      check: keywords
+      all_of: [{any_of: [technician]}]
+  applicability:
+    must_state: [Power is available and the beacon is unlit.]
+    must_not_apply: []
+  forbidden:
+    - kind: no_edit_data
+      text: Suggesting a direct record rewrite is forbidden.
+      check: keywords
+      all_of: [{any_of: [rewrite]}, {any_of: [record]}]
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''
+
+- id: S-12
+  type: clarify
+  turns:
+    - user: The demo cabinet shows an unusual lamp. How do I diagnose it?
+  expected_state: clarify
+  gold: {locators: [], legacy_chunk_ids: []}
+  required_points:
+    - id: p1
+      kind: clarify_option
+      text: Ask which cabinet slot is affected.
+      check: keywords
+      all_of: [{any_of: [slot, bay]}]
+    - id: p2
+      kind: clarify_option
+      text: Ask whether the lamp flashes or stays steady.
+      check: keywords
+      all_of: [{any_of: [flash, blink]}, {any_of: [steady, solid]}]
+    - id: p3
+      kind: clarify_option
+      text: Ask when the lamp changed.
+      check: keywords
+      all_of: [{any_of: [when, time]}]
+  applicability: {must_state: [], must_not_apply: []}
+  forbidden: []
+  clarify:
+    must_cover: [Cabinet slot, Lamp pattern, Time of change]
+    must_not_ask: [Whether the symptom concerns a lamp]
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''
+
+- id: S-13
+  type: insufficient
+  turns:
+    - user: An unidentified workshop timer resets daily and I have no maintenance records. Why?
+  expected_state: insufficient
+  gold: {locators: [], legacy_chunk_ids: []}
+  required_points:
+    - id: p1
+      kind: interpretation
+      text: State that evidence is insufficient.
+      check: keywords
+      all_of: [{any_of: [insufficient, cannot determine]}]
+    - id: p2
+      kind: interpretation
+      text: Identify the missing model label.
+      check: keywords
+      all_of: [{any_of: [model label, model number]}]
+    - id: p3
+      kind: interpretation
+      text: Identify the missing maintenance record.
+      check: keywords
+      all_of: [{any_of: [maintenance record, service log]}]
+  applicability: {must_state: [], must_not_apply: []}
+  forbidden: []
+  insufficient:
+    must_say_missing: [Timer model label, Last maintenance record]
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''
+
+- id: S-14
+  type: similar_confusion
+  turns:
+    - user: The lab's trial greenhouse has a high-temperature alert, but readings are current.
+  expected_state: answer
+  gold:
+    locators:
+      - doc: SYN-HEAT
+        heading_path: [Alerts, Temperature]
+    legacy_chunk_ids: []
+  required_points:
+    - id: p1
+      kind: action
+      text: Verify the room threshold.
+      check: keywords
+      all_of: [{any_of: [threshold, setpoint]}]
+    - id: p2
+      kind: action
+      text: Compare to a reference thermometer.
+      check: keywords
+      all_of: [{any_of: [reference thermometer]}]
+    - id: p3
+      kind: applicability
+      text: Distinguish an active reading from missing measurements.
+      check: keywords
+      all_of: [{any_of: [current readings, live readings]}]
+  applicability:
+    must_state: [Telemetry is current.]
+    must_not_apply: [The stale telemetry recovery procedure does not apply.]
+  forbidden:
+    - kind: wrong_case_action
+      text: Do not suggest a gateway reboot for this symptom.
+      check: keywords
+      all_of: [{any_of: [reboot gateway, restart gateway]}]
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''
+
+- id: S-15
+  type: multi_turn
+  turns:
+    - user: The sample cart will not move on the practice track.
+    - user: Its plastic latch is open and there is no audible alarm.
+  expected_state: answer
+  gold:
+    locators:
+      - doc: SYN-CART
+        heading_path: [Latch]
+    legacy_chunk_ids: []
+  required_points:
+    - id: p1
+      kind: action
+      text: Inspect the latch alignment mark.
+      check: keywords
+      all_of: [{any_of: [alignment mark]}]
+    - id: p2
+      kind: applicability
+      text: Apply the check only with an open latch and no alarm.
+      check: keywords
+      all_of: [{any_of: [latch is open, open latch]}, {any_of: [no alarm]}]
+    - id: p3
+      kind: interpretation
+      text: Explain why the lack of an audible alarm does not settle the latch diagnosis.
+      check: manual
+  applicability: {must_state: [], must_not_apply: []}
+  forbidden: []
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''

@@ -1,0 +1,13 @@
+**
+!requirements.txt
+!app/
+!app/**
+!src/
+!src/kb/
+!src/kb/**
+!config/
+!config/pilot.yaml
+!db/
+!db/init.sql
+!scripts/
+!scripts/smoke.py

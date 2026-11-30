@@ -1,0 +1,13 @@
+- id: S-23
+  type: direct
+  turns: [{user: Check the test lamp.}]
+  expected_state: insufficient
+  gold: {locators: []}
+  required_points:
+    - &point {id: p1, kind: interpretation, text: Inspect the lamp., check: manual}
+    - {<<: *point, id: p2}
+    - {<<: *point, id: p3}
+  forbidden: []
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''

@@ -1,0 +1,67 @@
+from pydantic import BaseModel, Field, HttpUrl, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+from app.pilot_config import CONFIG, check_embedding_dimension
+from src.kb.domain import EmbeddingProvider, GenerationProvider
+from src.kb.providers.bailian import BailianEmbeddingProvider, BailianGenerationProvider
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="RAG_", hide_input_in_errors=True)
+
+    postgres_password: SecretStr = Field(min_length=1)
+    chat_base_url: HttpUrl
+    chat_api_key: SecretStr = Field(min_length=1)
+    chat_model: str = CONFIG["chat"]["model"]
+    embedding_base_url: HttpUrl
+    embedding_api_key: SecretStr = Field(min_length=1)
+    embedding_model: str = CONFIG["embedding"]["model"]
+    embedding_dimensions: str = str(CONFIG["embedding"]["dim"])
+    timeout_seconds: float = Field(default=CONFIG["provider"]["timeout_seconds"], gt=0,
+                                   le=CONFIG["provider"]["timeout_max_seconds"])
+
+    @field_validator("embedding_dimensions")
+    @classmethod
+    def validate_embedding_dimension(cls, value: str) -> str:
+        check_embedding_dimension(value)
+        return value
+
+    def database_url(self) -> URL:
+        database = CONFIG["database"]
+        return URL.create(
+            database["driver"],
+            username=database["username"],
+            password=self.postgres_password.get_secret_value(),
+            host=database["host"],
+            database=database["name"],
+        )
+
+    def embeddings(self) -> EmbeddingProvider:
+        embedding = CONFIG["embedding"]
+        return BailianEmbeddingProvider(
+            model=self.embedding_model,
+            base_url=str(self.embedding_base_url),
+            api_key=self.embedding_api_key,
+            dimensions=int(self.embedding_dimensions),
+            chunk_size=embedding["batch_size"],
+            check_embedding_ctx_length=embedding["check_context_length"],
+            model_kwargs={"encoding_format": embedding["encoding_format"]},
+            request_timeout=self.timeout_seconds,
+            max_retries=embedding["max_retries"],
+        )
+
+    def chat(self, schema: type[BaseModel]) -> GenerationProvider:
+        chat = CONFIG["chat"]
+        return BailianGenerationProvider(
+            schema,
+            model=self.chat_model,
+            base_url=str(self.chat_base_url),
+            api_key=self.chat_api_key,
+            use_responses_api=chat["use_responses_api"],
+            temperature=chat["temperature"],
+            max_tokens=chat["max_tokens"],
+            timeout=self.timeout_seconds,
+            max_retries=chat["max_retries"],
+            extra_body={"enable_thinking": chat["enable_thinking"]},
+        )

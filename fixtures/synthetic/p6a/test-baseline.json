@@ -1,0 +1,20 @@
+{
+  "schema_version": "p6a-1",
+  "dataset": "test",
+  "rubric_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "snapshot_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "eval_tool_commit": "cccccccccccccccccccccccccccccccccccccccc",
+  "sut_commit": "dddddddddddddddddddddddddddddddddddddddd",
+  "repeats": 1,
+  "counts": {
+    "observations": 3,
+    "answerable": 2,
+    "state_correct": 2,
+    "evidence_rank_1": 1,
+    "evidence_top_3": 2,
+    "required_points_hit": 7,
+    "required_points_total": 9,
+    "citation_invalid": 0,
+    "entity_whitelist_invalid": 0
+  }
+}

@@ -1,0 +1,260 @@
+"use strict";
+
+const thread = document.querySelector("#thread");
+const composer = document.querySelector("#composer");
+const input = document.querySelector("#question");
+const send = document.querySelector("#send");
+const empty = document.querySelector("#empty");
+const requestStatus = document.querySelector("#request-status");
+const dialog = document.querySelector("#source-dialog");
+const sourceContent = document.querySelector("#source-content");
+
+const statusLabels = {
+  answered: "核对建议",
+  clarify: "需要补充信息",
+  insufficient_evidence: "依据不足",
+};
+
+let history = [];
+let selectedSource = null;
+let currentTurn = null;
+let activeRequest = null;
+let sourceRequest = null;
+
+function element(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(label, action) {
+  const node = element("button", label);
+  node.type = "button";
+  node.addEventListener("click", action);
+  return node;
+}
+
+async function request(path, options = {}) {
+  const response = await fetch(path, options);
+  if (response.status === 204) return null;
+  const result = await response.json();
+  if (!response.ok) throw result.detail;
+  return result;
+}
+
+function post(path, data, signal) {
+  return request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+    signal,
+  });
+}
+
+function updateControls() {
+  send.disabled = activeRequest !== null;
+  for (const control of thread.querySelectorAll("[data-continue]")) {
+    control.disabled = send.disabled || control.closest(".turn") !== currentTurn?.node;
+  }
+}
+
+function currentPayload() {
+  const question = history.at(-1);
+  const prior = history.slice(0, -1);
+  const context = prior.length > 5 ? [prior[0], ...prior.slice(-4)] : prior;
+  return { question, context, selected_source_id: selectedSource };
+}
+
+function startTurn(label) {
+  empty.hidden = true;
+  const node = element("article", "", "turn");
+  const response = element("div", "", "response");
+  node.append(element("p", label, "prompt"), response);
+  thread.append(node);
+  const turn = { node, response, payload: currentPayload() };
+  currentTurn = turn;
+  return turn;
+}
+
+async function previewSource(id) {
+  sourceRequest?.abort();
+  const controller = new AbortController();
+  sourceRequest = controller;
+  sourceContent.replaceChildren(element("p", "正在读取出处…", "muted"));
+  dialog.showModal();
+  try {
+    const source = await request("/sources/" + encodeURIComponent(id), { signal: controller.signal });
+    if (controller.signal.aborted) return;
+    sourceContent.replaceChildren(
+      element("h3", source.title),
+      element("p", [source.case_id, source.section].join(" · ")),
+      element("p", source.source_file + " · 正文块 " + source.block_start + "–" + source.block_end, "muted"),
+      element("p", source.text, "source-text"),
+    );
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      sourceContent.replaceChildren(element("p", typeof error === "string" ? error : "出处暂时无法读取。"));
+    }
+  }
+}
+
+function relatedCases(turn, candidates) {
+  const details = element("details", "", "related");
+  details.append(element("summary", "查看相关案例（" + candidates.length + "）"));
+  const list = element("div", "", "related-list");
+  for (const candidate of candidates) {
+    const card = element("article", "", "case");
+    const excerpt = candidate.text.split("\n").slice(1).join(" ").trim() || candidate.text;
+    card.append(
+      element("h3", candidate.title),
+      element("p", [candidate.case_id, candidate.section].join(" · "), "muted"),
+      element("p", excerpt.length > 160 ? excerpt.slice(0, 160) + "…" : excerpt),
+    );
+    const actions = element("div", "", "actions");
+    const proceed = button("按此情况继续", () => {
+      if (activeRequest || turn !== currentTurn) return;
+      selectedSource = candidate.chunk_id;
+      void loadAnswer(startTurn("按此情况继续 · " + candidate.title + " · " + candidate.section));
+    });
+    proceed.dataset.continue = "";
+    actions.append(button("查看出处", () => previewSource(candidate.chunk_id)), proceed);
+    card.append(actions);
+    list.append(card);
+  }
+  details.append(list);
+  return details;
+}
+
+function feedback(answerId) {
+  const group = element("div", "", "feedback");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "反馈");
+  const status = element("span", "", "muted");
+  status.setAttribute("role", "status");
+  const options = [["有用", "helpful"], ["不适用", "not_applicable"], ["步骤不完整", "incomplete"]];
+  const controls = options.map(([label, rating]) => {
+    const control = button(label, async () => {
+      for (const item of controls) item.disabled = true;
+      status.textContent = "正在保存反馈…";
+      try {
+        await post("/feedback/" + encodeURIComponent(answerId), { rating });
+        for (const item of controls) item.setAttribute("aria-pressed", String(item === control));
+        status.textContent = "已记录反馈";
+      } catch {
+        status.textContent = "反馈保存失败，请重试。";
+      } finally {
+        for (const item of controls) item.disabled = false;
+      }
+    });
+    control.setAttribute("aria-pressed", "false");
+    return control;
+  });
+  group.append(...controls, status);
+  return group;
+}
+
+function renderAnswer(turn, answer) {
+  const response = turn.response;
+  response.replaceChildren(
+    element("p", statusLabels[answer.status], "reply-status"),
+    element("p", answer.message),
+  );
+  response.dataset.status = answer.status;
+  const candidates = new Map(answer.candidates.map((item) => [item.chunk_id, item]));
+  if (answer.checks.length) {
+    const list = element("ol");
+    for (const check of answer.checks) {
+      const item = element("li", check.action);
+      const citations = element("div", "", "actions");
+      for (const id of new Set(check.source_ids)) {
+        const reference = candidates.get(id);
+        const label = reference ? "查看出处 · " + reference.case_id + " · " + reference.section : "查看出处";
+        citations.append(button(label, () => previewSource(id)));
+      }
+      item.append(citations);
+      list.append(item);
+    }
+    response.append(list);
+  }
+  if (answer.missing_information.length) {
+    const gap = element("div", "", "gap");
+    gap.append(element("h3", answer.status === "clarify" ? "请确认" : "还需要的依据"));
+    const list = element("ul");
+    for (const item of answer.missing_information) list.append(element("li", item));
+    gap.append(list);
+    response.append(gap);
+  }
+  if (answer.candidates.length) response.append(relatedCases(turn, answer.candidates));
+  if (answer.status !== "clarify") response.append(feedback(answer.answer_id));
+}
+
+async function loadAnswer(turn) {
+  const controller = new AbortController();
+  activeRequest = controller;
+  delete turn.response.dataset.status;
+  turn.response.replaceChildren(element("p", "正在查找案例并生成答复…", "muted"));
+  requestStatus.textContent = "正在处理";
+  updateControls();
+  try {
+    const answer = await post("/ask", turn.payload, controller.signal);
+    if (!controller.signal.aborted) renderAnswer(turn, answer);
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    const message = typeof error === "string" ? error : error instanceof Error ? null : error?.message;
+    turn.response.dataset.status = "error";
+    turn.response.replaceChildren(
+      element("p", message || "请求暂时失败，请重试。"),
+      button("重试", () => {
+        if (!activeRequest && currentTurn === turn) void loadAnswer(turn);
+      }),
+    );
+    if (error?.candidates?.length) turn.response.append(relatedCases(turn, error.candidates));
+  } finally {
+    if (activeRequest === controller) {
+      activeRequest = null;
+      requestStatus.textContent = "";
+      updateControls();
+    }
+  }
+}
+
+document.querySelector("#example").addEventListener("click", (event) => {
+  input.value = event.currentTarget.textContent;
+  input.focus();
+});
+
+composer.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = input.value.trim();
+  if (!question || activeRequest) return;
+  history.push(question);
+  input.value = "";
+  void loadAnswer(startTurn(question));
+  input.focus();
+});
+
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+    event.preventDefault();
+    composer.requestSubmit();
+  }
+});
+
+document.querySelector("#reset").addEventListener("click", () => {
+  activeRequest?.abort();
+  sourceRequest?.abort();
+  if (dialog.open) dialog.close();
+  activeRequest = null;
+  currentTurn = null;
+  history = [];
+  selectedSource = null;
+  thread.replaceChildren();
+  empty.hidden = false;
+  input.value = "";
+  requestStatus.textContent = "";
+  updateControls();
+  input.focus();
+});
+
+dialog.addEventListener("close", () => sourceRequest?.abort());

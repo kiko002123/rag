@@ -1,0 +1,14 @@
+# Copy outside the checkout and put the five generated Word fixtures in ./word.
+sources:
+  - id: synthetic-p2
+    type: local_folder
+    path: ./word
+    include: ["*.docx"]
+    exclude: []
+    restricted: []
+    doc_type: case
+    release_gate: allow_unknown
+    permission_mode: all_visible
+    confirmed_by: Synthetic acceptance fixture
+    minimum_chars: 1
+    redaction: review

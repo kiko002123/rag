@@ -1,0 +1,13 @@
+- id: S-22
+  type: direct
+  turns: [{user: Check the test lamp.}]
+  expected_state: answer
+  gold: {locators: [{doc: SYN-LAMP, heading_path: [Lamp]}]}
+  required_points:
+    - &point {id: p1, kind: action, text: Inspect the lamp., check: keywords, all_of: [{any_of: []}]}
+    - {<<: *point, id: p2, check: manual, all_of: []}
+    - {<<: *point, id: p3, check: manual, all_of: []}
+  forbidden: []
+  annotator: synthetic-fixture
+  date: 2026-11-23
+  note: ''

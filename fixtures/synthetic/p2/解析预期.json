@@ -1,0 +1,7 @@
+{
+  "01-编号标题.docx": {"section_levels": [1, 2], "heading_methods": ["numbering", "outline"], "blocks": 2, "tables": 0, "images": 0, "empty_sections": 0, "placeholders": 0},
+  "02-嵌套列表.docx": {"section_levels": [1], "heading_methods": ["style"], "blocks": 2, "tables": 0, "images": 0, "empty_sections": 0, "placeholders": 0},
+  "03-属性和表格.docx": {"section_levels": [1, 1], "heading_methods": ["style", "style"], "blocks": 2, "tables": 2, "images": 0, "empty_sections": 0, "placeholders": 0},
+  "04-嵌入图片.docx": {"section_levels": [1], "heading_methods": ["style"], "blocks": 1, "tables": 0, "images": 1, "empty_sections": 0, "placeholders": 0},
+  "05-空章节与占位符.docx": {"section_levels": [1, 1], "heading_methods": ["style", "template"], "blocks": 2, "tables": 0, "images": 0, "empty_sections": 1, "placeholders": 1}
+}
