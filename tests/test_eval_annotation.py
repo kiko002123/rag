@@ -23,9 +23,9 @@ def source_table(headers, cells):
 def write_reference_docs(root):
     (root / 'docs').mkdir()
     questions = source_table(('编号', '测试问题', '预期行为与判定要点'), (QUESTION, 'Reference note'))
-    (root / 'PRD.md').write_text(questions, encoding='utf-8')
-    (root / 'docs' / 'evaluation-expansion.md').write_text(questions, encoding='utf-8')
-    (root / 'docs' / 'evaluation-pilot.md').write_text(source_table(
+    (root / '产品需求文档.md').write_text(questions, encoding='utf-8')
+    (root / 'docs' / '扩展评测方案.md').write_text(questions, encoding='utf-8')
+    (root / 'docs' / '试点评测方案.md').write_text(source_table(
         ('PRD 题号', '预期状态', '应命中的证据', '人工判分要点'),
         ('answered', 'Synthetic locator', 'Synthetic rule note'),
     ), encoding='utf-8')

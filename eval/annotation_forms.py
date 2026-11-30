@@ -86,10 +86,10 @@ def historical_reference(root: Path, suite: HistoricalSuite) -> dict[str, dict[s
         raise ValueError("Unknown historical suite")
     docs = root / "docs"
     if suite == "expanded":
-        rows = historical_table(docs / "evaluation-expansion.md", QUESTION_HEADER)
+        rows = historical_table(docs / "扩展评测方案.md", QUESTION_HEADER)
         return {number: {"question": row[0], "guidance": row[1]} for number, row in rows.items()}
-    questions = historical_table(root / "PRD.md", QUESTION_HEADER)
-    decisions = historical_table(docs / "evaluation-pilot.md", PILOT_HEADER)
+    questions = historical_table(root / "产品需求文档.md", QUESTION_HEADER)
+    decisions = historical_table(docs / "试点评测方案.md", PILOT_HEADER)
     return {
         number: {"question": questions[number][0], "state": decisions[number][0],
                  "evidence": decisions[number][1], "guidance": decisions[number][2]}
