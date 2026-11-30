@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.pilot_config import CONFIG, ROOT, check_embedding_dimension
+from app.settings import Settings
 from src.kb.connector_check import connector_check
 from src.kb.connectors import ConnectorError
 from src.kb.connectors.local_folder import LocalFolder, linked
@@ -97,7 +98,10 @@ def parse_args(argv: list[str] | None):
     sync.add_argument("--review-file", type=Path, help="local P3 review decisions bound to document hashes")
     sync.add_argument("--ocr", action="store_true", help="recognize embedded images locally during a P3 dry-run")
     sync.add_argument("--ocr-review-output", type=Path, help="new local YAML file for redacted, unapproved OCR drafts")
-    sync.add_argument("--replay", type=Path, help="offline model recording for PostgreSQL test sync")
+    provider = sync.add_mutually_exclusive_group()
+    provider.add_argument("--replay", type=Path, help="offline model recording for PostgreSQL test sync")
+    provider.add_argument("--approved-provider", action="store_true",
+                          help="use the holder's approved configured model for PostgreSQL assessment")
     sync.add_argument("--approve", help="approval_id from source preview")
     search = commands.add_parser("search", help="search active chunks in isolated test storage")
     lookup = search.add_mutually_exclusive_group(required=True)
@@ -186,7 +190,7 @@ def execute(args) -> dict:
     connector = CONNECTORS[source.type]
     if args.command == "extract-media":
         return extract_media(connector, source, args.document_id, args.test_output)
-    if (args.review_file and not args.p3) or (args.replay and not args.postgres_test):
+    if (args.review_file and not args.p3) or ((args.replay or args.approved_provider) and not args.postgres_test):
         raise ConnectorError("p3_options_require_matching_mode")
     if (args.ocr and not (args.p3 and args.dry_run)) or (args.ocr_review_output and not args.ocr):
         raise ConnectorError("ocr_requires_p3_dry_run")
@@ -197,8 +201,8 @@ def execute(args) -> dict:
             return ocr_preview(args, connector, source)
         return preview(connector, source, load_processing(args.review_file) if args.p3 else None)
     if args.postgres_test:
-        if not args.p3 or not args.replay:
-            raise ConnectorError("postgres_test_requires_p3_and_replay")
+        if not args.p3 or not (args.replay or args.approved_provider):
+            raise ConnectorError("postgres_test_requires_p3_and_provider")
         return asyncio.run(postgres_test(args, connector, source), loop_factory=asyncio.SelectorEventLoop)
     if args.p3:
         raise ConnectorError("p3_requires_postgres_test_storage")
@@ -207,12 +211,17 @@ def execute(args) -> dict:
 
 async def postgres_test(args, connector: LocalFolder, source: SourcePolicy) -> dict:
     url = database_url(os.environ.get("RAG_P3_TEST_DATABASE_URL", ""))
-    provider = ReplayProvider(Recording.load(args.replay))
+    if args.approved_provider:
+        settings = Settings()
+        provider = settings.embeddings()
+        model, dimensions = settings.embedding_model, check_embedding_dimension(settings.embedding_dimensions)
+    else:
+        provider = ReplayProvider(Recording.load(args.replay))
+        model, dimensions = CONFIG["embedding"]["model"], check_embedding_dimension()
     engine = create_async_engine(url, hide_parameters=True)
     try:
         return await synchronize_postgres(engine, connector, source, load_processing(args.review_file), args.approve,
-                                          embeddings=provider, model=CONFIG["embedding"]["model"],
-                                          dimensions=check_embedding_dimension())
+                                          embeddings=provider, model=model, dimensions=dimensions)
     finally:
         await engine.dispose()
 

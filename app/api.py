@@ -131,21 +131,34 @@ class ReplaySettings:
         return self.provider
 
 
+def validate_assessment_mode(profile: str | None, provider: str | None, replay: str | None) -> str | None:
+    if profile is None and provider is None and replay is None:
+        return None
+    if profile in PROFILES and provider in (None, "replay") and replay:
+        return "replay"
+    if profile in {"vector", "hybrid"} and provider == "approved" and replay is None:
+        return "approved"
+    raise ValueError("P4 assessment requires a compatible profile and exactly one provider mode")
+
+
 @asynccontextmanager
-async def replay_lifespan(app: FastAPI, profile: str):
-    if profile not in PROFILES:
-        raise ValueError("Invalid P4 test profile")
+async def assessment_lifespan(app: FastAPI, profile: str, mode: str, replay: str | None):
     url = database_url(os.environ["RAG_P3_TEST_DATABASE_URL"])
-    provider = ReplayProvider(Recording.load(Path(os.environ["RAG_P4_TEST_REPLAY"])))
-    check_embedding_dimension()
-    settings = ReplaySettings(provider)
+    if mode == "approved":
+        settings = Settings()
+        chat, rerank = settings.chat(Answer), None
+    else:
+        provider = ReplayProvider(Recording.load(Path(replay)))
+        settings = ReplaySettings(provider)
+        chat = rerank = provider
+    check_embedding_dimension(settings.embedding_dimensions)
     engine = create_async_engine(url, hide_parameters=True)
     try:
         app.state.cases = CaseStore(engine, settings)
         await app.state.cases.initialize_feedback()
         app.state.retrieval = HybridRetriever(PgHybridIndex(engine), load_retrieval(), profile,
-                                              settings.embedding_model, provider)
-        app.state.chat = provider
+                                              settings.embedding_model, rerank)
+        app.state.chat = chat
         yield
     finally:
         await engine.dispose()
@@ -154,9 +167,11 @@ async def replay_lifespan(app: FastAPI, profile: str):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     profile = os.environ.get("RAG_P4_TEST_PROFILE")
+    replay = os.environ.get("RAG_P4_TEST_REPLAY")
+    mode = validate_assessment_mode(profile, os.environ.get("RAG_P4_TEST_PROVIDER"), replay)
     app.state.retrieval = None
-    if profile:
-        async with replay_lifespan(app, profile):
+    if mode:
+        async with assessment_lifespan(app, profile, mode, replay):
             yield
         return
     settings = Settings()
