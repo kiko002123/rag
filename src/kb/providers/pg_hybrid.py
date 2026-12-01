@@ -4,10 +4,10 @@ import json
 from uuid import UUID
 
 from sqlalchemy import bindparam, text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.kb.domain import RankedChunk
-from src.kb.retrieval import QueryScope, Terms
+from src.kb.retrieval import QueryScope, Terms, index_terms
 
 
 TERMS_SCHEMA = (
@@ -18,8 +18,8 @@ TERMS_SCHEMA = (
 )
 ACTIVE_JOIN = """
     FROM rag_chunks AS chunk
-    JOIN kb_p3_sources AS source ON source.source_id = chunk.langchain_metadata->>'kb_source_id'
-    JOIN kb_p3_revisions AS rev ON rev.document_id = chunk.langchain_metadata->>'kb_document_id'
+    LEFT JOIN kb_p3_sources AS source ON source.source_id = chunk.langchain_metadata->>'kb_source_id'
+    LEFT JOIN kb_p3_revisions AS rev ON rev.document_id = chunk.langchain_metadata->>'kb_document_id'
       AND rev.version::text = chunk.langchain_metadata->>'source_version' AND rev.source_id = source.source_id
 """
 ELIGIBILITY = """
@@ -28,11 +28,37 @@ ELIGIBILITY = """
       OR (chunk.langchain_metadata->>'release_status' = 'unknown'
         AND chunk.langchain_metadata->>'release_gate' = 'allow_unknown'))
 """
+LEGACY_ELIGIBILITY = """
+    NOT (chunk.langchain_metadata ?| ARRAY['kb_source_id', 'kb_document_id', 'source_version'])
+    AND coalesce(chunk.langchain_metadata->>'release_status', 'published') = 'published'
+"""
 FIELDS = "chunk.langchain_id, chunk.content, chunk.source_file, chunk.langchain_metadata"
+TERM_WRITE = text("""INSERT INTO kb_p4_terms (chunk_id, terms, identifiers)
+    VALUES (:id, to_tsvector('simple', :terms), CAST(:exact AS text[]))
+    ON CONFLICT (chunk_id) DO UPDATE SET terms = excluded.terms, identifiers = excluded.identifiers""")
 
 
-def filters(scope: QueryScope) -> tuple[str, dict]:
-    conditions = [ELIGIBILITY, "chunk.embedding_model = :model"]
+async def write_terms(conn: AsyncConnection, chunks: list[tuple[UUID, str]]) -> None:
+    if chunks:
+        rows = []
+        for chunk_id, content in chunks:
+            words = index_terms(content)
+            rows.append({"id": chunk_id, "terms": " ".join(words.tokens), "exact": list(words.exact)})
+        await conn.execute(TERM_WRITE, rows)
+
+
+async def backfill_legacy_terms(conn: AsyncConnection, model: str) -> None:
+    batch = text(f"""SELECT chunk.langchain_id, chunk.content FROM rag_chunks AS chunk
+        WHERE {LEGACY_ELIGIBILITY} AND chunk.embedding_model = :model
+          AND NOT EXISTS (SELECT 1 FROM kb_p4_terms WHERE chunk_id = chunk.langchain_id)
+        ORDER BY chunk.langchain_id LIMIT 500""")
+    while rows := (await conn.execute(batch, {"model": model})).all():
+        await write_terms(conn, rows)
+
+
+def filters(scope: QueryScope, *, include_legacy: bool = False) -> tuple[str, dict]:
+    eligible = f"(({ELIGIBILITY}) OR ({LEGACY_ELIGIBILITY}))" if include_legacy else ELIGIBILITY
+    conditions = [eligible, "chunk.embedding_model = :model"]
     parameters = {"model": scope.model}
     if scope.system:
         conditions.append("chunk.langchain_metadata->>'system' = :system")
@@ -47,11 +73,12 @@ def filters(scope: QueryScope) -> tuple[str, dict]:
 
 
 class PgHybridIndex:
-    def __init__(self, engine: AsyncEngine):
+    def __init__(self, engine: AsyncEngine, *, include_legacy: bool = False):
         self.engine = engine
+        self.include_legacy = include_legacy
 
     async def vector(self, vector: list[float], scope: QueryScope, limit: int) -> list[RankedChunk]:
-        condition, params = filters(scope)
+        condition, params = filters(scope, include_legacy=self.include_legacy)
         query = text(f"""SELECT {FIELDS}, chunk.embedding <=> CAST(:embedding AS vector) AS distance
             {ACTIVE_JOIN} WHERE {condition}
             ORDER BY distance, chunk.langchain_id LIMIT :limit""")
@@ -60,7 +87,7 @@ class PgHybridIndex:
     async def keyword(self, terms: Terms, scope: QueryScope, limit: int) -> list[RankedChunk]:
         if not terms.tokens:
             return []
-        condition, params = filters(scope)
+        condition, params = filters(scope, include_legacy=self.include_legacy)
         query = text(f"""SELECT {FIELDS}, NULL AS distance,
               cardinality(ARRAY(SELECT unnest(words.identifiers) INTERSECT
                                 SELECT unnest(CAST(:exact AS text[])))) AS exact_matches,
@@ -91,7 +118,7 @@ class PgHybridIndex:
         return {str(chunk_id): parent for chunk_id, parent in rows if parent}
 
     async def source(self, chunk_id: UUID, model: str):
-        condition, params = filters(QueryScope(model=model))
+        condition, params = filters(QueryScope(model=model), include_legacy=self.include_legacy)
         async with self.engine.connect() as conn:
             result = await conn.execute(text(f"""SELECT chunk.content, chunk.source_file, chunk.langchain_metadata
                 {ACTIVE_JOIN} WHERE {condition} AND chunk.langchain_id = :id"""), {**params, "id": chunk_id})

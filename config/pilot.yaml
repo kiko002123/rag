@@ -20,6 +20,9 @@ chat:
   max_tokens: 1200
   max_retries: 0
   enable_thinking: false
+rerank:
+  model: gte-rerank-v2
+  timeout_seconds: 3
 api:
   question_max_chars: 1000
   context_max_messages: 5

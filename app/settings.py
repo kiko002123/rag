@@ -3,12 +3,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 from app.pilot_config import CONFIG, check_embedding_dimension
-from src.kb.domain import EmbeddingProvider, GenerationProvider
-from src.kb.providers.bailian import BailianEmbeddingProvider, BailianGenerationProvider
+from src.kb.domain import EmbeddingProvider, GenerationProvider, RerankProvider
+from src.kb.providers.bailian import BailianEmbeddingProvider, BailianGenerationProvider, BailianRerankProvider
+from src.kb.retrieval import Profile
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="RAG_", hide_input_in_errors=True)
+    model_config = SettingsConfigDict(env_prefix="RAG_", env_ignore_empty=True, hide_input_in_errors=True)
 
     postgres_password: SecretStr = Field(min_length=1)
     chat_base_url: HttpUrl
@@ -20,6 +21,12 @@ class Settings(BaseSettings):
     embedding_dimensions: str = str(CONFIG["embedding"]["dim"])
     timeout_seconds: float = Field(default=CONFIG["provider"]["timeout_seconds"], gt=0,
                                    le=CONFIG["provider"]["timeout_max_seconds"])
+    retrieval_profile: Profile = "hybrid"
+    rerank_url: HttpUrl | None = None
+    rerank_api_key: SecretStr | None = None
+    rerank_model: str = Field(default=CONFIG["rerank"]["model"], min_length=1)
+    rerank_timeout_seconds: float = Field(default=CONFIG["rerank"]["timeout_seconds"], gt=0,
+                                          le=CONFIG["provider"]["timeout_max_seconds"])
 
     @field_validator("embedding_dimensions")
     @classmethod
@@ -65,3 +72,10 @@ class Settings(BaseSettings):
             max_retries=chat["max_retries"],
             extra_body={"enable_thinking": chat["enable_thinking"]},
         )
+
+    def reranking(self) -> RerankProvider | None:
+        if self.rerank_url is None:
+            return None
+        key = self.rerank_api_key or self.embedding_api_key
+        return BailianRerankProvider(url=str(self.rerank_url), model=self.rerank_model,
+                                     api_key=key.get_secret_value(), timeout=self.rerank_timeout_seconds)

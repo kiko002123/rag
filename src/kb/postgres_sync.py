@@ -15,12 +15,13 @@ from src.kb.connectors.local_folder import LocalFolder
 from src.kb.connectors.policy import SourcePolicy
 from src.kb.domain import EmbeddingProvider
 from src.kb.enrich import Processing
-from src.kb.providers.pg_hybrid import TERMS_SCHEMA
-from src.kb.retrieval import index_signature, index_terms
+from src.kb.providers.pg_hybrid import TERMS_SCHEMA, write_terms
+from src.kb.retrieval import index_signature
 from src.kb.sync import PreparedDocument, approval_id, prepare_source, source_report
 
 
 TEST_DATABASE = re.compile(r"rag_p3_test_[a-z0-9_]{1,40}\Z")
+INDEX_SCHEMA_LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended('rag-p3-schema', 0))")
 TABLES = (
     """CREATE TABLE IF NOT EXISTS kb_p3_sources (
            source_id text PRIMARY KEY, fingerprint text NOT NULL, enabled boolean NOT NULL)""",
@@ -46,9 +47,13 @@ async def bootstrap(conn: AsyncConnection) -> None:
     database = await conn.scalar(text("SELECT current_database()"))
     if not TEST_DATABASE.fullmatch(database or ""):
         raise ConnectorError("isolated_postgres_test_database_required")
+    await ensure_managed_schema(conn)
+
+
+async def ensure_managed_schema(conn: AsyncConnection) -> None:
     if not await conn.scalar(text("SELECT to_regclass('rag_chunks') IS NOT NULL")):
-        raise ConnectorError("initialize_pilot_test_schema_first")
-    await conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('rag-p3-schema', 0))"))
+        raise ConnectorError("initialize_pilot_schema_first")
+    await conn.execute(INDEX_SCHEMA_LOCK)
     for statement in (*TABLES, *TERMS_SCHEMA):
         await conn.execute(text(statement))
 
@@ -100,13 +105,11 @@ async def publish(conn: AsyncConnection, document: PreparedDocument, source: Sou
         history.append({"id": chunk.chunk_id, "display_text": chunk.text, "metadata": metadata})
         records.append({"id": UUID(chunk.chunk_id), "content": chunk.text, "vector": json.dumps(vector),
                         "metadata": json.dumps(metadata, ensure_ascii=False), "file": basename, "model": model})
-        words = index_terms(chunk.embedding_text or chunk.text)
-        keyword_rows.append({"id": UUID(chunk.chunk_id), "terms": " ".join(words.tokens), "exact": list(words.exact)})
+        keyword_rows.append((UUID(chunk.chunk_id), chunk.embedding_text or chunk.text))
     await conn.execute(text("""INSERT INTO rag_chunks
         (langchain_id, content, embedding, langchain_metadata, source_file, embedding_model)
         VALUES (:id, :content, CAST(:vector AS vector), CAST(:metadata AS jsonb), :file, :model)"""), records)
-    await conn.execute(text("""INSERT INTO kb_p4_terms (chunk_id, terms, identifiers)
-        VALUES (:id, to_tsvector('simple', :terms), CAST(:exact AS text[]))"""), keyword_rows)
+    await write_terms(conn, keyword_rows)
     revision = {"parents": document.parents, "children": history}
     if document.quarantined:
         revision["quarantined"] = document.quarantined

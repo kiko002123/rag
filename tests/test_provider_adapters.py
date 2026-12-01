@@ -105,8 +105,9 @@ class ProviderAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(results, [RankedChunk(doc.id, doc.page_content, doc.metadata, distance)
                                    for doc, distance in docs])
 
-    async def test_default_lifespan_wires_adapters_and_disposes_engine(self):
+    async def test_vector_lifespan_wires_adapters_and_disposes_engine(self):
         settings = Mock()
+        settings.retrieval_profile = "vector"
         generation = Mock()
         settings.chat.return_value = generation
         engine = SimpleNamespace(dispose=AsyncMock())

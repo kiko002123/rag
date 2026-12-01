@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.settings import Settings
 from app.word import parse_word
 from src.kb.domain import VectorIndex
+from src.kb.postgres_sync import INDEX_SCHEMA_LOCK
+from src.kb.providers.pg_hybrid import write_terms
 from src.kb.providers.pgvector import PgVectorIndex
 
 
@@ -59,6 +61,7 @@ class CaseStore:
             })
         # Publish the complete replacement only after every vector has been validated.
         async with self.engine.begin() as conn:
+            await conn.execute(INDEX_SCHEMA_LOCK)
             await conn.execute(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
                 {"scope": json.dumps([path.name, self.model])},
@@ -75,6 +78,8 @@ class CaseStore:
                 """),
                 rows,
             )
+            if await conn.scalar(text("SELECT to_regclass('kb_p4_terms') IS NOT NULL")):
+                await write_terms(conn, [(row["id"], row["content"]) for row in rows])
         return len(rows)
 
     async def source(self, chunk_id: UUID):

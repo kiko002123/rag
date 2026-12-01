@@ -21,10 +21,10 @@ from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 from src.kb.domain import ProviderUnavailable
 from src.kb.enrich import PRIVILEGED, PRIVILEGED_REPLY
-from src.kb.postgres_sync import database_url
-from src.kb.providers.pg_hybrid import PgHybridIndex
+from src.kb.postgres_sync import database_url, ensure_managed_schema
+from src.kb.providers.pg_hybrid import PgHybridIndex, backfill_legacy_terms
 from src.kb.providers.replay import Recording, ReplayProvider
-from src.kb.retrieval import PROFILES, HybridRetriever, analyze_query, load_retrieval
+from src.kb.retrieval import PROFILES, HybridRetriever, analyze_query, lexicon, load_retrieval
 
 logger = logging.getLogger(__name__)
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -179,7 +179,17 @@ async def lifespan(app: FastAPI):
     engine = create_async_engine(settings.database_url(), hide_parameters=True)
     try:
         app.state.cases = CaseStore(engine, settings)
-        app.state.vectors = await app.state.cases.vector_store()
+        if settings.retrieval_profile == "vector":
+            app.state.vectors = await app.state.cases.vector_store()
+        else:
+            config = load_retrieval()
+            lexicon()
+            async with engine.begin() as conn:
+                await ensure_managed_schema(conn)
+                await backfill_legacy_terms(conn, settings.embedding_model)
+            reranker = settings.reranking() if settings.retrieval_profile in {"rerank", "filtered"} else None
+            app.state.retrieval = HybridRetriever(PgHybridIndex(engine, include_legacy=True), config,
+                                                  settings.retrieval_profile, settings.embedding_model, reranker)
         await app.state.cases.initialize_feedback()
         app.state.chat = settings.chat(Answer)
         yield
