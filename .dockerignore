@@ -7,7 +7,12 @@
 !src/kb/**
 !config/
 !config/pilot.yaml
+!config/chunking.yaml
+!config/retrieval.yaml
+!config/lexicon.txt
 !db/
 !db/init.sql
 !scripts/
 !scripts/smoke.py
+!scripts/auto_sync.py
+!scripts/knowledge_gap_report.py

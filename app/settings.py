@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import BaseModel, Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -6,6 +8,7 @@ from app.pilot_config import CONFIG, check_embedding_dimension
 from src.kb.domain import EmbeddingProvider, GenerationProvider, RerankProvider
 from src.kb.providers.bailian import BailianEmbeddingProvider, BailianGenerationProvider, BailianRerankProvider
 from src.kb.retrieval import Profile
+from src.kb.telemetry import DEFAULT_EVENTS
 
 
 class IndexSettings(BaseSettings):
@@ -18,6 +21,7 @@ class IndexSettings(BaseSettings):
     embedding_dimensions: str = str(CONFIG["embedding"]["dim"])
     timeout_seconds: float = Field(default=CONFIG["provider"]["timeout_seconds"], gt=0,
                                    le=CONFIG["provider"]["timeout_max_seconds"])
+    telemetry_file: Path = DEFAULT_EVENTS
 
     @field_validator("embedding_dimensions")
     @classmethod
@@ -60,6 +64,7 @@ class Settings(IndexSettings):
     rerank_model: str = Field(default=CONFIG["rerank"]["model"], min_length=1)
     rerank_timeout_seconds: float = Field(default=CONFIG["rerank"]["timeout_seconds"], gt=0,
                                           le=CONFIG["provider"]["timeout_max_seconds"])
+    telemetry_redaction_file: Path | None = None
 
     def chat(self, schema: type[BaseModel]) -> GenerationProvider:
         chat = CONFIG["chat"]

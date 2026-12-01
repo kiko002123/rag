@@ -8,11 +8,13 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
+import yaml
 from docx import Document
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.api import Candidate, create_app
+from app.pilot_config import ROOT
 from scripts import auto_sync
 from src.kb.connectors.local_folder import LocalFolder
 from src.kb.connectors.policy import SourcePolicy
@@ -42,6 +44,18 @@ def word(path, *paragraphs, release="已发布"):
 
 
 class AutoPreparationTests(unittest.TestCase):
+    def test_optional_container_worker_can_copy_its_runtime_inputs(self):
+        included = set((ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines())
+        for path in ("config/chunking.yaml", "config/retrieval.yaml", "config/lexicon.txt", "scripts/auto_sync.py",
+                     "scripts/knowledge_gap_report.py"):
+            self.assertIn("!" + path, included)
+        compose = yaml.safe_load((ROOT / "compose.yaml").read_bytes())
+        worker = compose["services"]["auto-sync"]
+        self.assertEqual(worker["profiles"], ["auto-sync"])
+        mount, = [entry for entry in worker["volumes"] if isinstance(entry, dict)]
+        self.assertTrue(mount["read_only"])
+        self.assertFalse(mount["bind"]["create_host_path"])
+
     def test_published_only_expiry_parse_failure_duplicate_and_block_isolation(self):
         with TemporaryDirectory() as directory:
             folder = Path(directory)

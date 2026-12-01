@@ -20,6 +20,7 @@ from src.kb.domain import ProviderUnavailable
 from src.kb.enrich import load_processing
 from src.kb.ocr import DEFAULT_AUTO_APPROVE_CONFIDENCE, Tesseract, auto_approval_threshold
 from src.kb.postgres_sync import synchronize_postgres
+from src.kb.telemetry import EventLog
 
 
 def summary_for_source(source_id: str, report: dict) -> dict:
@@ -70,6 +71,7 @@ async def schedule(batch, interval: float | None) -> int:
 async def serve(args, settings, processing, *, ocr_unavailable: bool) -> int:
     url = settings.database_url()
     engine = create_async_engine(url, hide_parameters=True)
+    telemetry = EventLog(settings.telemetry_file)
 
     async def poll():
         try:
@@ -80,6 +82,7 @@ async def serve(args, settings, processing, *, ocr_unavailable: bool) -> int:
             return 1
         result = await run_batch(engine, settings, selection, processing, production_database=url.database,
                                  approval=args.approval_id, ocr_unavailable=ocr_unavailable)
+        await asyncio.to_thread(telemetry.write, result)
         print(json.dumps(result, ensure_ascii=False), flush=True)
         return int(result["status"] != "synchronized")
 

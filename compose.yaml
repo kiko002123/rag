@@ -31,8 +31,12 @@ services:
       RAG_RERANK_API_KEY: ${RAG_RERANK_API_KEY:-}
       RAG_RERANK_MODEL: ${RAG_RERANK_MODEL:-gte-rerank-v2}
       RAG_RERANK_TIMEOUT_SECONDS: ${RAG_RERANK_TIMEOUT_SECONDS:-3}
+      RAG_TELEMETRY_FILE: ${RAG_TELEMETRY_FILE:-/var/lib/rag/events.jsonl}
+      RAG_TELEMETRY_REDACTION_FILE: ${RAG_TELEMETRY_REDACTION_FILE:-}
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
+    volumes:
+      - rag-events:/var/lib/rag
 
   # Opt in with `docker compose --profile auto-sync up -d auto-sync`.
   # The mounted directory contains sources.yaml and its relative source directories.
@@ -57,9 +61,11 @@ services:
       RAG_TIMEOUT_SECONDS: ${RAG_TIMEOUT_SECONDS:-30}
       RAG_SYNC_ALLOW_CLOUD: ${RAG_SYNC_ALLOW_CLOUD:-false}
       RAG_OCR_AUTO_APPROVE_CONFIDENCE: ${RAG_OCR_AUTO_APPROVE_CONFIDENCE:-75.0}
+      RAG_TELEMETRY_FILE: ${RAG_TELEMETRY_FILE:-/var/lib/rag/events.jsonl}
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
     volumes:
+      - rag-events:/var/lib/rag
       - type: bind
         source: ${RAG_SYNC_HOST_DIR:-./config}
         target: /sync
@@ -69,3 +75,4 @@ services:
 
 volumes:
   pgdata:
+  rag-events:

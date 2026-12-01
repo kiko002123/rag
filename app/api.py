@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -5,6 +6,7 @@ import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
@@ -25,6 +27,7 @@ from src.kb.postgres_sync import database_url, ensure_managed_schema
 from src.kb.providers.pg_hybrid import PgHybridIndex, backfill_legacy_terms
 from src.kb.providers.replay import Recording, ReplayProvider
 from src.kb.retrieval import PROFILES, HybridRetriever, analyze_query, lexicon, load_retrieval
+from src.kb.telemetry import AskMetrics, EventLog, elapsed_ms
 
 logger = logging.getLogger(__name__)
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -178,6 +181,9 @@ async def lifespan(app: FastAPI):
     settings = Settings()
     engine = create_async_engine(settings.database_url(), hide_parameters=True)
     try:
+        path = getattr(settings, "telemetry_file", None)
+        if isinstance(path, Path):
+            app.state.telemetry = EventLog(path, settings.telemetry_redaction_file)
         app.state.cases = CaseStore(engine, settings)
         if settings.retrieval_profile == "vector":
             app.state.vectors = await app.state.cases.vector_store()
@@ -273,6 +279,23 @@ async def submit_feedback(answer_id: UUID, body: Feedback, request: Request):
 
 @router.post("/ask")
 async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
+    telemetry = getattr(request.app.state, "telemetry", None)
+    if telemetry is None:
+        return await answer_question(body, request)
+    started = perf_counter()
+    metrics = AskMetrics()
+    retrieval = getattr(request.app.state, "retrieval", None)
+    profile = retrieval.profile if retrieval is not None else "vector"
+    status = "error"
+    try:
+        answer = await answer_question(body, request, metrics)
+        status = answer.status
+        return answer
+    finally:
+        await asyncio.to_thread(telemetry.record_ask, body.question, status, profile, metrics, elapsed_ms(started))
+
+
+async def answer_question(body: ChatQuestion, request: Request, metrics: AskMetrics | None = None) -> AnswerResponse:
     local_preview = getattr(request.app.state, "local_preview", False)
     if local_preview and PRIVILEGED.search(body.question):
         return AnswerResponse(status="insufficient_evidence", message=PRIVILEGED_REPLY, checks=[], candidates=[],
@@ -284,10 +307,18 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
     query = (request.app.state.chat.retrieval_query(body.question, search_context) if local_preview else
              "\n".join([*search_context, body.question]))
     retrieval = getattr(request.app.state, "retrieval", None)
-    if retrieval is None:
-        candidates, search = await retrieve_candidates(request, query), None
-    else:
-        candidates, search = await find_candidates(request, query)
+    started = perf_counter()
+    try:
+        if retrieval is None:
+            candidates, search = await retrieve_candidates(request, query), None
+        else:
+            candidates, search = await find_candidates(request, query)
+    finally:
+        if metrics is not None:
+            metrics.retrieval_ms = elapsed_ms(started)
+    if metrics is not None:
+        distances = search.vector_distances.values() if search is not None else (item.cosine_distance for item in candidates)
+        metrics.observe_distances(distances)
     scope = analyze_query(query) if retrieval is not None and retrieval.profile == "filtered" else None
     if search and search.relaxed_filters and candidates:
         return AnswerResponse(status="clarify", message="候选出处的适用范围需要确认。", checks=[],
