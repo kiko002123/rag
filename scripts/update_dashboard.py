@@ -1,7 +1,7 @@
-"""Run local unittest checks and refresh the two generated dashboard cells."""
+"""Check or refresh the two generated dashboard cells."""
 
+import argparse
 import contextlib
-import os
 from pathlib import Path
 import re
 import stat
@@ -13,17 +13,22 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD = Path("docs/项目总进度与排期看板.md")
+LEDGER = Path("docs/软件生命周期台账.md")
 OVERVIEW = "## 1. 核心状态与统计总览"
 
 
 class DashboardTestResult(unittest.TextTestResult):
     def __init__(self, stream, descriptions, verbosity):
         super().__init__(stream, descriptions, verbosity)
-        self.passed = 0
+        self._passed = 0
+
+    @property
+    def passed(self) -> int:
+        return max(0, min(self._passed, self.testsRun))
 
     def addSuccess(self, test):
         super().addSuccess(test)
-        self.passed += 1
+        self._passed += 1
 
 
 def git_state(root: Path) -> tuple[str, str]:
@@ -32,14 +37,17 @@ def git_state(root: Path) -> tuple[str, str]:
             ["git", *args], cwd=root, encoding="utf-8",
         ).strip()
 
-    return read("rev-parse", "--short", "HEAD"), read("branch", "--show-current") or "detached HEAD"
+    # The documentation commit can record its verified source revision without a self-referential SHA.
+    commit = read("log", "-1", "--format=%h", "HEAD", "--", ".",
+                  f":(exclude,literal){DASHBOARD.as_posix()}", f":(exclude,literal){LEDGER.as_posix()}")
+    return commit or read("rev-parse", "--short", "HEAD"), read("branch", "--show-current") or "detached HEAD"
 
 
 def run_tests(root: Path) -> DashboardTestResult:
     with contextlib.chdir(root):
         sys.path.insert(0, str(root))
         try:
-            suite = unittest.TestLoader().discover("tests")
+            suite = unittest.TestLoader().discover(str(root / "tests"))
             return unittest.TextTestRunner(resultclass=DashboardTestResult).run(suite)
         finally:
             sys.path.remove(str(root))
@@ -64,11 +72,13 @@ def refresh_section(markdown: str, git_value: str, test_value: str) -> str:
     return "".join(lines)
 
 
-def write_dashboard(path: Path, git_value: str, test_value: str) -> bool:
+def write_dashboard(path: Path, git_value: str, test_value: str, *, check: bool = False) -> bool:
     original = path.read_bytes()
     updated = refresh_section(original.decode("utf-8"), git_value, test_value).encode("utf-8")
     if updated == original:
         return False
+    if check:
+        return True
     temporary = None
     try:
         with NamedTemporaryFile(dir=path.parent, prefix=".dashboard-", delete=False) as stream:
@@ -92,12 +102,16 @@ def code_span(text: str) -> str:
     return f"{delimiter}{padding}{escaped}{padding}{delimiter}"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="Fail when the generated cells would change.")
+    args = parser.parse_args(argv)
     try:
         commit, branch = git_state(ROOT)
         result = run_tests(ROOT)
         if not result.wasSuccessful() or result.testsRun == 0:
-            print("单元测试未通过或未运行，看板保留上次结果。", file=sys.stderr)
+            print(f"单元测试未通过或未运行。通过 {result.passed}/{result.testsRun}，"
+                  f"意外成功 {len(result.unexpectedSuccesses)}。", file=sys.stderr)
             return 1
         if git_state(ROOT) != (commit, branch):
             raise ValueError("测试期间 Git 提交或分支发生变化，请重试")
@@ -106,9 +120,13 @@ def main() -> int:
             tests += f"，{len(result.skipped)} 项跳过"
         if result.expectedFailures:
             tests += f"，{len(result.expectedFailures)} 项预期失败"
-        changed = write_dashboard(ROOT / DASHBOARD, f"{code_span(commit)} / {code_span(branch)}", tests)
+        changed = write_dashboard(ROOT / DASHBOARD, f"{code_span(commit)} / {code_span(branch)}", tests,
+                                  check=args.check)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"看板未刷新。{error}", file=sys.stderr)
+        return 1
+    if args.check and changed:
+        print("看板统计已过期。运行 make update-dashboard 刷新。", file=sys.stderr)
         return 1
     state = "updated" if changed else "up to date"
     print(f"Dashboard section 1 {state}: {commit} / {branch}, "

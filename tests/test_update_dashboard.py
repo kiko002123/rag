@@ -22,6 +22,31 @@ MARKDOWN = (
 
 
 class DashboardTests(unittest.TestCase):
+    def test_main_updates_dashboard_using_repo_state(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / dashboard.DASHBOARD
+            path.parent.mkdir()
+            path.write_bytes(MARKDOWN.encode("utf-8"))
+            def discover_suite(_):
+                return unittest.TestSuite([unittest.FunctionTestCase(lambda: None)])
+
+            with (patch.object(dashboard, "ROOT", root),
+                  patch.object(dashboard, "git_state", return_value=("aa12345", "feat/trial")),
+                  patch.object(dashboard.unittest.TestLoader, "discover", side_effect=discover_suite) as discover,
+                  contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO())):
+                before = path.read_bytes()
+                self.assertEqual(dashboard.main(["--check"]), 1)
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(dashboard.main([]), 0)
+                updated = path.read_bytes()
+                self.assertIn(b"`aa12345` / `feat/trial`", updated)
+                self.assertIn(b"`1/1`", updated)
+                self.assertEqual(dashboard.main(["--check"]), 0)
+                self.assertEqual(path.read_bytes(), updated)
+                self.assertEqual(discover.call_count, 3)
+                discover.assert_called_with(str(root / "tests"))
+
     def test_preserves_all_other_bytes_and_a_missing_final_newline(self):
         result = dashboard.refresh_section(MARKDOWN, "`aa12345` / `master`", "`4/4` 项通过")
         self.assertEqual(
@@ -53,7 +78,7 @@ class DashboardTests(unittest.TestCase):
                   patch.object(dashboard, "git_state", return_value=("aa12345", "master")),
                   patch.object(dashboard, "run_tests", return_value=failed),
                   contextlib.redirect_stderr(io.StringIO())):
-                self.assertEqual(dashboard.main(), 1)
+                self.assertEqual(dashboard.main([]), 1)
             self.assertEqual(path.read_bytes(), original)
 
     def test_counts_passes_without_counting_skips_as_successes(self):
@@ -65,6 +90,17 @@ class DashboardTests(unittest.TestCase):
             stream=io.StringIO(), resultclass=dashboard.DashboardTestResult,
         ).run(suite)
         self.assertEqual((result.passed, result.testsRun, len(result.skipped)), (1, 2, 1))
+
+    def test_counts_unexpected_successes_separately_and_fails_verification(self):
+        class Unexpected(unittest.TestCase):
+            @unittest.expectedFailure
+            def test_unexpected(self):
+                pass
+
+        suite = unittest.TestSuite([Unexpected("test_unexpected"), unittest.FunctionTestCase(lambda: None)])
+        result = unittest.TextTestRunner(stream=io.StringIO(), resultclass=dashboard.DashboardTestResult).run(suite)
+        self.assertEqual((result.passed, result.testsRun, len(result.unexpectedSuccesses)), (1, 2, 1))
+        self.assertFalse(result.wasSuccessful())
 
 
 if __name__ == "__main__":

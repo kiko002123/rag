@@ -15,21 +15,21 @@ endif
 
 .PHONY: check check-dimension lint-synthetic test update-dashboard replay-pilot eval-worksheet eval-lint eval-dev eval-finalize compare scan demo-report try-p2b
 
-check: check-dimension lint-synthetic
+check: check-dimension lint-synthetic test
 ifeq ($(SCAN),1)
 check: scan
 endif
 
 check-dimension:
-	"$(PYTHON)" -m app.pilot_config
+	"$(PYTHON)" -B -m app.pilot_config
 
 lint-synthetic:
-	"$(PYTHON)" -m eval.datasets lint fixtures/synthetic/judge.yaml eval/datasets/dev-synthetic.yaml
+	"$(PYTHON)" -B -m eval.datasets lint fixtures/synthetic/judge.yaml eval/datasets/dev-synthetic.yaml
 
 test:
-	"$(PYTHON)" -m unittest discover -s tests
+	"$(PYTHON)" -B -m unittest discover -s tests
 
-check update-dashboard:
+update-dashboard:
 	"$(PYTHON)" -B -m scripts.update_dashboard
 
 replay-pilot:
