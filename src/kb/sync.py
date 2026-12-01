@@ -14,7 +14,8 @@ from src.kb.chunking import cut_section
 from src.kb.connectors import ConnectorError, SourceDocumentRef, stable_id
 from src.kb.connectors.local_folder import Catalog, LocalFolder
 from src.kb.connectors.policy import SourcePolicy
-from src.kb.enrich import VERSION, Processing, Review, action_risk, conditions, decorative
+from src.kb.enrich import (IMAGE_REVIEW_NOTICE, PRIVILEGED_REPLY, VERSION, Processing, Review, action_risk,
+                           conditions, decorative, reviewed_action_risk)
 from src.kb.parsing.redaction import DETERMINISTIC, Redaction
 from src.kb.parsing.word import (PARSER_VERSION, InvalidWord, ParsedWord, SectionKey, WordBlock,
                                  normalized_heading, parse_word)
@@ -45,6 +46,7 @@ class PreparedDocument:
     duplicates: list[str] = field(default_factory=list)
     parents: dict[str, str] = field(default_factory=dict)
     ocr_drafts: dict[str, dict] = field(default_factory=dict, repr=False)
+    quarantined: list[dict] = field(default_factory=list)
 
     @property
     def eligible(self) -> bool:
@@ -97,6 +99,10 @@ def shingles(text: str) -> frozenset[str]:
                      for index in range(len(normalized) - SHINGLE_SIZE + 1))
 
 
+def needs_review(hits: Counter, source: SourcePolicy) -> bool:
+    return bool(hits) and (source.redaction == "review" or not hits.keys() <= DETERMINISTIC)
+
+
 def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef, redaction: Redaction,
             processing: Processing | None = None) -> PreparedDocument:
     try:
@@ -131,20 +137,34 @@ def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef
         result.issues.add("release_gate")
     if source.max_age_days and ref.modified_at < datetime.now(UTC) - timedelta(days=source.max_age_days):
         result.issues.add("expired")
+    block_review = processing is not None and processing.block_review
+    if block_review:
+        if result.issues & {"release_gate", "expired"}:
+            return result
+        # Supported Word text remains usable when optional structures cannot be resolved.
+        result.report["pending_issues"] = sorted(result.issues - {"unresolved_image"})
+        result.issues.clear()
 
     sensitive = Counter()
     for name, value in document.fields + [("project", source.project or ""), ("system", source.system or "")]:
         _, occurrences = redaction.mask(value, name)
         sensitive.update(occurrences)
     result.report["sensitive_categories"] = dict(sorted(sensitive.items()))
-    if sensitive and (source.redaction == "review" or not sensitive.keys() <= DETERMINISTIC):
+    if not block_review and needs_review(sensitive, source):
         result.issues.add("sensitive_requires_review")
 
     scrubbed = []
-    for block in document.blocks:
+    for ordinal, block in enumerate(document.blocks, 1):
         sanitized, additional = redaction.mask(block.text)
-        if additional and (source.redaction == "review" or not additional.keys() <= DETERMINISTIC):
+        if needs_review(additional, source):
+            if block_review:
+                result.quarantined.append({"block_id": stable_id(ref.document_id, "quarantined", ordinal),
+                                           "position": block.position, "state": "quarantined",
+                                           "reasons": sorted(additional)})
+                continue
             result.issues.add("sensitive_requires_review")
+        if block_review and reviewed_action_risk(sanitized, processing) == "needs_privilege":
+            sanitized = PRIVILEGED_REPLY
         if sanitized.strip():
             scrubbed.append(replace(block, text=sanitized))
     if processing is not None:
@@ -176,20 +196,23 @@ def safe_image_text(result: PreparedDocument, source: SourcePolicy, redaction: R
     categories = Counter(result.report["sensitive_categories"])
     categories.update(hits)
     result.report["sensitive_categories"] = dict(sorted(categories.items()))
-    if hits and (source.redaction == "review" or not hits.keys() <= DETERMINISTIC):
-        result.issues.add("sensitive_requires_review")
+    if needs_review(hits, source):
+        if not processing.block_review:
+            result.issues.add("sensitive_requires_review")
         return None, "sensitive"
-    risk = action_risk(sanitized, processing)
+    risk = reviewed_action_risk(sanitized, processing) if processing.block_review else action_risk(sanitized, processing)
     if risk in {"needs_privilege", "external_contact"}:
-        result.issues.add("high_risk_action" if risk == "needs_privilege" else "external_contact_action")
+        if not processing.block_review:
+            result.issues.add("high_risk_action" if risk == "needs_privilege" else "external_contact_action")
         return None, "high_risk"
     return sanitized, "clean"
 
 
 def prepare_images(result: PreparedDocument, source: SourcePolicy, document: ParsedWord, redaction: Redaction,
-                   processing: Processing, review: Review | None) -> tuple[dict, dict]:
+                   processing: Processing, review: Review | None) -> tuple[dict, dict, dict]:
     clues: dict[SectionKey, list[str]] = defaultdict(list)
     ocr_locations: dict[SectionKey, list[dict]] = defaultdict(list)
+    generated: dict[SectionKey, list[int]] = defaultdict(list)
     seen = set()
     ignored = attempts = 0
     pending = []
@@ -230,8 +253,12 @@ def prepare_images(result: PreparedDocument, source: SourcePolicy, document: Par
                     safe, check = safe_image_text(result, source, redaction, processing, found.text)
                     status = ("ready_for_review" if found.status == "recognized" else found.status) if safe else check
                     if safe:
-                        result.ocr_drafts[image.digest] = {"position": image.position, "text": safe,
-                                                         "confidence": found.confidence, "status": status}
+                        if processing.block_review:
+                            clues[section].append(safe)
+                            generated[section].append(image.position)
+                        else:
+                            result.ocr_drafts[image.digest] = {"position": image.position, "text": safe,
+                                                             "confidence": found.confidence, "status": status}
             pending.append({**image_ref, "ocr_status": status})
             ocr_statuses[status] += 1
             continue
@@ -243,16 +270,17 @@ def prepare_images(result: PreparedDocument, source: SourcePolicy, document: Par
                 continue
         pending.append(image_ref)
 
-    if pending:
+    if pending and not processing.block_review:
         result.issues.add("image_requires_review")
+    unresolved = len(document.report.image_positions) - len(document.images)
     result.report["image_status"] = {
         "embedded": len(document.images), "deduplicated": len(seen), "filtered_decoration": ignored,
-        "unresolved": len(document.report.image_positions) - len(document.images), "pending_review": len(pending),
+        "unresolved": unresolved, "pending_review": len(pending) + (unresolved if processing.block_review else 0),
         "review_items": pending,
     }
     if processing.ocr is not None or ocr_statuses:
         result.report["image_status"]["ocr_counts"] = dict(ocr_statuses)
-    return clues, ocr_locations
+    return clues, ocr_locations, generated
 
 
 def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: ParsedWord,
@@ -260,18 +288,22 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
     document_id = result.ref.document_id
     review = processing.review(document_id, result.content_hash)
 
-    def scrub(text: str) -> str:
+    def scrub(text: str, fallback: str = "") -> str:
         sanitized, hits = redaction.mask(text)
-        if hits and (source.redaction == "review" or not hits.keys() <= DETERMINISTIC):
+        if needs_review(hits, source):
+            if processing.block_review:
+                return fallback
             result.issues.add("sensitive_requires_review")
+        if processing.block_review and reviewed_action_risk(sanitized, processing) == "needs_privilege":
+            return fallback
         return sanitized
 
     stem = PurePosixPath(result.ref.external_id).stem
-    title = scrub(document.metadata.get("title") or stem)
+    title = scrub(document.metadata.get("title") or stem, "案例 " + document_id[:8])
     if document.release_status == "unknown":
         title = "[发布状态待确认] " + title
     system = scrub(document.metadata.get("system") or source.system or "")
-    case_id = scrub(document.metadata.get("document_number") or stem)
+    case_id = scrub(document.metadata.get("document_number") or stem, document_id[:8])
     sections = {section.key: section for section in document.report.sections}
     groups = defaultdict(list)
     for block in blocks:
@@ -281,7 +313,10 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
     possible_types = {"常见问题": "faq", "操作规程": "sop", "产品手册": "manual", "运维案例": "case"}
     recognized = {possible_types[key[-1][0]] for key in sections if key[-1][0] in possible_types}
     if len(recognized) > 1 and not (review and review.doc_type):
-        result.issues.add("document_type_conflict")
+        if processing.block_review:
+            result.report["pending_issues"].append("document_type_conflict")
+        else:
+            result.issues.add("document_type_conflict")
     doc_type = (review.doc_type if review and review.doc_type else
                 next(iter(recognized)) if len(recognized) == 1 else source.doc_type)
     result.report["doc_type"] = doc_type
@@ -297,21 +332,27 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
         if review.not_applicable_when is not None:
             excluded = [scrub(text) for text in review.not_applicable_when]
 
-    captions, ocr_locations = prepare_images(result, source, document, redaction, processing, review)
+    captions, ocr_locations, generated = prepare_images(result, source, document, redaction, processing, review)
+    for key, positions in generated.items():
+        if key not in groups:
+            groups[key].append(WordBlock(key, positions[0], "paragraph", IMAGE_REVIEW_NOTICE))
 
     result_chunks = []
     risk_counts = Counter()
     for key, group in groups.items():
-        heading = " / ".join(scrub(sections[key[:index]].title) for index in range(1, len(key) + 1)) or "正文"
+        heading = " / ".join(scrub(sections[key[:index]].title, "待复核标题")
+                             for index in range(1, len(key) + 1)) or "正文"
         section_kind = kinds.get(key, "other")
         context = " > ".join(part for part in (title, heading, system) if part)
         children = cut_section(document_id, key, group, processing)
         if children:
             result.parents[children[0].parent_id] = "\n".join(block.text for block in group)
         for chunk in children:
-            risk = action_risk(chunk.text, processing)
+            risk = ("needs_privilege" if processing.block_review and PRIVILEGED_REPLY in chunk.text else
+                    reviewed_action_risk(chunk.text, processing) if processing.block_review else
+                    action_risk(chunk.text, processing))
             risk_counts[risk] += 1
-            if risk in {"needs_privilege", "external_contact"}:
+            if not processing.block_review and risk in {"needs_privilege", "external_contact"}:
                 result.issues.add("high_risk_action" if risk == "needs_privilege" else "external_contact_action")
             image_clues = captions.get(key, [])
             metadata = {
@@ -327,8 +368,11 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
                 metadata["machine_generated_image_clues"] = len(image_clues)
             if key in ocr_locations:
                 metadata["ocr_image_clues"] = ocr_locations[key]
+            display = chunk.text
+            if key in generated and IMAGE_REVIEW_NOTICE not in display:
+                display = f"{display}\n{IMAGE_REVIEW_NOTICE}"
             embedding_text = "\n".join((context, chunk.text, *image_clues))
-            result_chunks.append(PreparedBlock(chunk.id, chunk.text, chunk.start, metadata, embedding_text))
+            result_chunks.append(PreparedBlock(chunk.id, display, chunk.start, metadata, embedding_text))
     low_confidence = {"heuristic_heading", "unrecognized_heading"}
     if result.issues and result.issues <= low_confidence and (
         (review and review.accept_low_confidence) or source.id in processing.reviews.batch_low_confidence_sources
@@ -366,7 +410,22 @@ def prepare_source(connector: LocalFolder, source: SourcePolicy, refs: list[Sour
                    processing: Processing | None = None) -> list[PreparedDocument]:
     redaction = Redaction.for_names(source.redaction_terms)
     documents = [prepare(connector, source, ref, redaction, processing) for ref in refs]
-    mark_duplicates(documents, source.near_duplicate_percent)
+    if processing is None or not processing.block_review:
+        mark_duplicates(documents, source.near_duplicate_percent)
+    else:
+        identical = defaultdict(list)
+        for item in documents:
+            if item.eligible:
+                identical[tuple(block.text for block in item.blocks)].append(item)
+        for items in identical.values():
+            for item in items:
+                pending = item.report["pending_issues"]
+                if len(items) > 1:
+                    pending.append("complete_duplicate")
+                if pending:
+                    for block in item.blocks:
+                        block.metadata["review_status"] = "pending"
+                        block.metadata["title"] += "［待复核］"
     return documents
 
 

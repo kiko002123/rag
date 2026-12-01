@@ -111,3 +111,23 @@ class OcrTests(unittest.TestCase):
             self.assertFalse(drafts)
             self.assertNotIn("synthetic-test-value", json.dumps(report, ensure_ascii=False))
             self.assertIn("sensitive_requires_review", report["documents"][0]["issues"])
+
+    def test_preview_indexes_unreviewed_image_as_a_clue_without_publishing_ocr_text(self):
+        with tempfile.TemporaryDirectory() as path:
+            write_word(Path(path) / "sample.docx", png())
+            source = SourcePolicy(id="ocr", type="local_folder", path=path, doc_type="case",
+                                  permission_mode="all_visible")
+            engine = Mock(signature="fixture-engine", max_images=8)
+            engine.recognize.return_value = OcrResult("recognized", "试验报错 HTTP 413", 91.0)
+            connector = LocalFolder()
+            prepared, = prepare_source(connector, source, connector.scan(source).refs,
+                                       load_processing(ocr=engine, block_review=True))
+            self.assertTrue(prepared.eligible)
+            self.assertEqual(prepared.report["image_status"]["embedded"], 2)
+            self.assertEqual(prepared.report["image_status"]["pending_review"], 1)
+            self.assertEqual(engine.recognize.call_count, 1)
+            block, = prepared.blocks
+            self.assertIn("HTTP 413", block.embedding_text)
+            self.assertNotIn("HTTP 413", block.text)
+            self.assertIn("图示说明为自动生成，请核对原图", block.text)
+            self.assertFalse(prepared.ocr_drafts)

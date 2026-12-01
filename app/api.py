@@ -20,6 +20,7 @@ from app.pilot_config import CONFIG, check_embedding_dimension
 from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 from src.kb.domain import ProviderUnavailable
+from src.kb.enrich import PRIVILEGED, PRIVILEGED_REPLY
 from src.kb.postgres_sync import database_url
 from src.kb.providers.pg_hybrid import PgHybridIndex
 from src.kb.providers.replay import Recording, ReplayProvider
@@ -262,10 +263,16 @@ async def submit_feedback(answer_id: UUID, body: Feedback, request: Request):
 
 @router.post("/ask")
 async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
+    local_preview = getattr(request.app.state, "local_preview", False)
+    if local_preview and PRIVILEGED.search(body.question):
+        return AnswerResponse(status="insufficient_evidence", message=PRIVILEGED_REPLY, checks=[], candidates=[],
+                              missing_information=["交接现场现象、影响范围和已做核对给原系统有权限人员。"])
     source = await get_source(body.selected_source_id, request) if body.selected_source_id is not None else None
     head, tail = RETRIEVAL["context_head_messages"], RETRIEVAL["context_tail_messages"]
     search_context = body.context[:head] + body.context[head:][-tail:]
-    query = "\n".join([*(item[:RETRIEVAL["context_max_chars"]] for item in search_context), body.question])
+    search_context = [item[:RETRIEVAL["context_max_chars"]] for item in search_context]
+    query = (request.app.state.chat.retrieval_query(body.question, search_context) if local_preview else
+             "\n".join([*search_context, body.question]))
     retrieval = getattr(request.app.state, "retrieval", None)
     if retrieval is None:
         candidates, search = await retrieve_candidates(request, query), None
@@ -284,7 +291,7 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
         if selected is None:
             selected = Candidate(**source.model_dump(), cosine_distance=None)
         candidates = [selected, *(item for item in candidates if item.chunk_id != source.chunk_id)][:RETRIEVAL["top_k"]]
-    if not candidates:
+    if not candidates and not local_preview:
         return AnswerResponse(
             status="insufficient_evidence",
             message="当前知识库没有可用于回答的案例。",
@@ -297,6 +304,9 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
         {"id": str(candidate.chunk_id), "text": candidate.text}
         for candidate in candidates
     ]
+    if local_preview:
+        for item, candidate in zip(evidence, candidates, strict=True):
+            item.update(title=candidate.title, section=candidate.section)
     if search:
         for item in evidence:
             parent = search.parents.get(item["id"])

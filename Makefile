@@ -2,6 +2,7 @@ PYTHON ?= python3
 BASE_URL ?= http://127.0.0.1:18080
 REPEATS ?= 1
 RUBRIC ?= eval/datasets/dev-synthetic.yaml
+DEMO_REPORT ?= eval/runs/demo-report.html
 
 ifneq ($(filter baseline-historical dev-real dev-real-v2,$(DATASET)),)
 REAL_SUITE = $(if $(filter dev-real-v2,$(DATASET)),dev-real-v2,$(SUITE))
@@ -12,7 +13,7 @@ RUBRIC_ARG = --rubric "$(RUBRIC)"
 LINT_ARG = "$(RUBRIC)"
 endif
 
-.PHONY: check check-dimension lint-synthetic test update-dashboard replay-pilot eval-worksheet eval-lint eval-dev eval-finalize compare scan
+.PHONY: check check-dimension lint-synthetic test update-dashboard replay-pilot eval-worksheet eval-lint eval-dev eval-finalize compare scan demo-report try-p2b
 
 check: check-dimension lint-synthetic
 ifeq ($(SCAN),1)
@@ -51,3 +52,9 @@ compare:
 
 scan:
 	@"$(PYTHON)" -m scripts.scan_repository
+
+demo-report:
+	@"$(PYTHON)" -B -m scripts.demo_report --output "$(DEMO_REPORT)"
+
+try-p2b:
+	@"$(PYTHON)" -m webbrowser -t http://127.0.0.1:18086/

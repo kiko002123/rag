@@ -18,6 +18,17 @@ VERSION = "p3-1"
 SENTENCES = re.compile(r"[。！？；\r\n]+")
 EXCLUDED = re.compile(r"不适用|不适合|不得用于|仅限以外|排除条件")
 APPLIES = re.compile(r"适用于|适用条件|仅适用|仅限|前提是|前提条件")
+PRIVILEGED_REPLY = "需有权限人员在原系统办理"
+IMAGE_REVIEW_NOTICE = "图示说明为自动生成，请核对原图"
+PRIVILEGED = re.compile(
+    r"改库|篡改|冲正|补销|补录|手工插入|提权|回滚|重跑|重启|清空|杀掉|"
+    r"(?:删除|写入|修改|更新|重置|调整|变更|执行).{0,12}(?:数据(?:库|记录)|状态|权限|生产|SQL|语句)|"
+    r"\b(?:insert\s+into|update\s+[\w.]+\s+set|delete\s+from|merge\s+into|"
+    r"truncate\s+table|drop\s+(?:table|database)|alter\s+(?:table|user)|grant\s+\w+)\b",
+    re.IGNORECASE,
+)
+READ_ONLY = re.compile(r"^(?:建议|请|先|再|第一步[：:]?)?\s*(?:核对|查看|确认|检查|观察|比对|记录|读取|查阅|查询|验证|收集|测量)")
+OBSERVATION = re.compile(r"(?:修改|更新|执行|运行|启动|恢复|提交|导入)(?:日期|时间|状态|结果|历史|情况|日志|记录)")
 
 
 class Review(BaseModel):
@@ -70,13 +81,15 @@ class Processing:
     reviews: Reviews
     fingerprint: str
     ocr: OcrEngine | None = None
+    block_review: bool = False
 
     def review(self, document_id: str, content_hash: str) -> Review | None:
         review = self.reviews.documents.get(document_id)
         return review if review and review.content_hash == content_hash else None
 
 
-def load_processing(review_file: Path | None = None, *, ocr: OcrEngine | None = None) -> Processing:
+def load_processing(review_file: Path | None = None, *, ocr: OcrEngine | None = None,
+                    block_review: bool = False) -> Processing:
     settings = CONFIG_PATH.read_bytes()
     raw_reviews = review_file.read_bytes() if review_file else b"{}"
     rules = Rules.model_validate(yaml.safe_load(settings))
@@ -84,8 +97,10 @@ def load_processing(review_file: Path | None = None, *, ocr: OcrEngine | None = 
     inputs = [VERSION.encode(), settings, raw_reviews]
     if ocr is not None:
         inputs.append(ocr.signature.encode())
+    if block_review:
+        inputs.append(b"block-review-1")
     fingerprint = sha256(b"\0".join(inputs)).hexdigest()
-    return Processing(rules, reviews, fingerprint, ocr)
+    return Processing(rules, reviews, fingerprint, ocr, block_review)
 
 
 def action_risk(text: str, processing: Processing) -> str:
@@ -93,6 +108,13 @@ def action_risk(text: str, processing: Processing) -> str:
         if any(word in text for word in processing.rules.risk_words[risk]):
             return risk
     return "none"
+
+
+def reviewed_action_risk(text: str, processing: Processing) -> str:
+    risk_input = OBSERVATION.sub("", text)
+    if PRIVILEGED.search(risk_input):
+        return "needs_privilege"
+    return action_risk(risk_input, processing)
 
 
 def conditions(chunks, *, all_applies: bool = False) -> tuple[tuple[str, ...], tuple[str, ...]]:

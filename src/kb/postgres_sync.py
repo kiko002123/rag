@@ -107,17 +107,21 @@ async def publish(conn: AsyncConnection, document: PreparedDocument, source: Sou
         VALUES (:id, :content, CAST(:vector AS vector), CAST(:metadata AS jsonb), :file, :model)"""), records)
     await conn.execute(text("""INSERT INTO kb_p4_terms (chunk_id, terms, identifiers)
         VALUES (:id, to_tsvector('simple', :terms), CAST(:exact AS text[]))"""), keyword_rows)
+    revision = {"parents": document.parents, "children": history}
+    if document.quarantined:
+        revision["quarantined"] = document.quarantined
     await conn.execute(text("""INSERT INTO kb_p3_revisions
         (source_id, document_id, version, content_hash, status, blocks, chunk_ids)
         VALUES (:source, :document, :version, :hash, 'active', CAST(:blocks AS jsonb), CAST(:ids AS jsonb))"""),
                        {**params, "version": version, "hash": document.content_hash,
                         "ids": json.dumps([chunk.chunk_id for chunk in chunks]),
-                        "blocks": json.dumps({"parents": document.parents, "children": history}, ensure_ascii=False)})
+                        "blocks": json.dumps(revision, ensure_ascii=False)})
 
 
 async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, source: SourcePolicy,
                                processing: Processing, approval: str | None, *,
-                               embeddings: EmbeddingProvider, model: str, dimensions: int) -> dict:
+                               embeddings: EmbeddingProvider, model: str, dimensions: int,
+                               expected_published: int | None = None) -> dict:
     database_url(engine.url.render_as_string(hide_password=False))
     async with engine.begin() as conn:
         await bootstrap(conn)
@@ -146,6 +150,9 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
             await disable(conn, source.id)
             return source_report(source, catalog, [], sampled=False, processing=processing)
 
+        published = [item for item in documents if item.report.get("release_status") == "published"]
+        if expected_published is not None and len(published) != expected_published:
+            raise ConnectorError(f"expected_published_{expected_published}_found_{len(published)}")
         report = source_report(source, catalog, documents, sampled=False, processing=processing)
         await conn.execute(text("""INSERT INTO kb_p3_sources (source_id, fingerprint, enabled)
             VALUES (:source, :policy, true)
@@ -172,4 +179,14 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
             raise ConnectorError("source_changed")
         report.update(status="synchronized", sync={"updated": updated, "unchanged": unchanged,
                       "withdrawn": len(withdrawn), "active_blocks": sum(len(doc.blocks) for doc in eligible.values())})
+        if processing.block_review:
+            report["published_summary"] = {
+                "published_documents": len(published),
+                "indexed_documents": sum(item.eligible for item in published),
+                "indexed_blocks": sum(len(item.blocks) for item in published if item.eligible),
+                "quarantined_blocks": sum(len(item.quarantined) for item in published),
+                "images": sum(item.report["images"] for item in published),
+                "images_pending_review": sum(item.report.get("image_status", {}).get("pending_review", 0)
+                                             for item in published),
+            }
         return report
