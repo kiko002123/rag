@@ -23,6 +23,7 @@ MAX_OCR_CHARS = 4000
 MAX_IMAGE_BYTES = 8 * 1024**2
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_TSV_BYTES = 1024**2
+DEFAULT_AUTO_APPROVE_CONFIDENCE = 75.0
 RASTER_TYPES = {"image/png", "image/jpeg", "image/bmp", "image/tiff", "image/gif"}
 CJK_SPACE = re.compile(r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])")
 TSV_FIELDS = ["level", "page_num", "block_num", "par_num", "line_num", "word_num",
@@ -41,6 +42,19 @@ class OcrEngine(Protocol):
     max_images: int
 
     def recognize(self, image: WordImage) -> OcrResult: ...
+
+
+def auto_approval_threshold(value: str | float = DEFAULT_AUTO_APPROVE_CONFIDENCE) -> float:
+    confidence = float(value)
+    if not math.isfinite(confidence) or not 0 <= confidence <= 100:
+        raise ValueError("OCR auto-approval confidence must be between 0 and 100")
+    return confidence
+
+
+def automatic_ocr_status(result: OcrResult, threshold: float) -> str:
+    if result.status not in {"recognized", "low_confidence"} or not result.text.strip():
+        return result.status
+    return "auto_approved" if result.confidence is not None and threshold <= result.confidence <= 100 else "low_confidence"
 
 
 def image_dimensions(image: WordImage) -> tuple[int, int] | None:

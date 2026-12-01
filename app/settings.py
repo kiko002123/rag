@@ -8,25 +8,16 @@ from src.kb.providers.bailian import BailianEmbeddingProvider, BailianGeneration
 from src.kb.retrieval import Profile
 
 
-class Settings(BaseSettings):
+class IndexSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="RAG_", env_ignore_empty=True, hide_input_in_errors=True)
 
     postgres_password: SecretStr = Field(min_length=1)
-    chat_base_url: HttpUrl
-    chat_api_key: SecretStr = Field(min_length=1)
-    chat_model: str = CONFIG["chat"]["model"]
     embedding_base_url: HttpUrl
     embedding_api_key: SecretStr = Field(min_length=1)
     embedding_model: str = CONFIG["embedding"]["model"]
     embedding_dimensions: str = str(CONFIG["embedding"]["dim"])
     timeout_seconds: float = Field(default=CONFIG["provider"]["timeout_seconds"], gt=0,
                                    le=CONFIG["provider"]["timeout_max_seconds"])
-    retrieval_profile: Profile = "hybrid"
-    rerank_url: HttpUrl | None = None
-    rerank_api_key: SecretStr | None = None
-    rerank_model: str = Field(default=CONFIG["rerank"]["model"], min_length=1)
-    rerank_timeout_seconds: float = Field(default=CONFIG["rerank"]["timeout_seconds"], gt=0,
-                                          le=CONFIG["provider"]["timeout_max_seconds"])
 
     @field_validator("embedding_dimensions")
     @classmethod
@@ -57,6 +48,18 @@ class Settings(BaseSettings):
             request_timeout=self.timeout_seconds,
             max_retries=embedding["max_retries"],
         )
+
+
+class Settings(IndexSettings):
+    chat_base_url: HttpUrl
+    chat_api_key: SecretStr = Field(min_length=1)
+    chat_model: str = CONFIG["chat"]["model"]
+    retrieval_profile: Profile = "hybrid"
+    rerank_url: HttpUrl | None = None
+    rerank_api_key: SecretStr | None = None
+    rerank_model: str = Field(default=CONFIG["rerank"]["model"], min_length=1)
+    rerank_timeout_seconds: float = Field(default=CONFIG["rerank"]["timeout_seconds"], gt=0,
+                                          le=CONFIG["provider"]["timeout_max_seconds"])
 
     def chat(self, schema: type[BaseModel]) -> GenerationProvider:
         chat = CONFIG["chat"]

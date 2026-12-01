@@ -9,7 +9,8 @@ from typing import Annotated, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from src.kb.ocr import MAX_OCR_CHARS, OcrEngine, image_dimensions
+from src.kb.ocr import (DEFAULT_AUTO_APPROVE_CONFIDENCE, MAX_OCR_CHARS, OcrEngine, auto_approval_threshold,
+                        image_dimensions)
 from src.kb.parsing.word import WordImage
 
 
@@ -82,6 +83,8 @@ class Processing:
     fingerprint: str
     ocr: OcrEngine | None = None
     block_review: bool = False
+    auto_admission: bool = False
+    ocr_auto_approve_confidence: float = DEFAULT_AUTO_APPROVE_CONFIDENCE
 
     def review(self, document_id: str, content_hash: str) -> Review | None:
         review = self.reviews.documents.get(document_id)
@@ -89,7 +92,8 @@ class Processing:
 
 
 def load_processing(review_file: Path | None = None, *, ocr: OcrEngine | None = None,
-                    block_review: bool = False) -> Processing:
+                    block_review: bool = False, auto_admission: bool = False,
+                    ocr_auto_approve_confidence: float = DEFAULT_AUTO_APPROVE_CONFIDENCE) -> Processing:
     settings = CONFIG_PATH.read_bytes()
     raw_reviews = review_file.read_bytes() if review_file else b"{}"
     rules = Rules.model_validate(yaml.safe_load(settings))
@@ -97,10 +101,13 @@ def load_processing(review_file: Path | None = None, *, ocr: OcrEngine | None = 
     inputs = [VERSION.encode(), settings, raw_reviews]
     if ocr is not None:
         inputs.append(ocr.signature.encode())
-    if block_review:
+    if block_review or auto_admission:
         inputs.append(b"block-review-1")
+    threshold = auto_approval_threshold(ocr_auto_approve_confidence)
+    if auto_admission:
+        inputs.extend((b"auto-admission-1", str(threshold).encode()))
     fingerprint = sha256(b"\0".join(inputs)).hexdigest()
-    return Processing(rules, reviews, fingerprint, ocr, block_review)
+    return Processing(rules, reviews, fingerprint, ocr, block_review or auto_admission, auto_admission, threshold)
 
 
 def action_risk(text: str, processing: Processing) -> str:

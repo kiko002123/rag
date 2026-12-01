@@ -20,7 +20,7 @@ from app.pilot_config import CONFIG, check_embedding_dimension
 from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 from src.kb.domain import ProviderUnavailable
-from src.kb.enrich import PRIVILEGED, PRIVILEGED_REPLY
+from src.kb.enrich import IMAGE_REVIEW_NOTICE, PRIVILEGED, PRIVILEGED_REPLY
 from src.kb.postgres_sync import database_url, ensure_managed_schema
 from src.kb.providers.pg_hybrid import PgHybridIndex, backfill_legacy_terms
 from src.kb.providers.replay import Recording, ReplayProvider
@@ -345,6 +345,12 @@ async def ask(body: ChatQuestion, request: Request) -> AnswerResponse:
             "message": "回答暂时无法生成，可以先查看相关案例",
             "candidates": [candidate.model_dump(mode="json") for candidate in candidates],
         }) from None
+    image_only = {item.chunk_id for item in candidates if item.text.strip() == IMAGE_REVIEW_NOTICE}
+    if image_only and answer.checks:
+        answer.checks = [check for check in answer.checks if set(check.source_ids) - image_only]
+        if answer.status == "answered" and not answer.checks:
+            answer = Answer(status="insufficient_evidence", message=IMAGE_REVIEW_NOTICE, checks=[],
+                            missing_information=["可引用的 Word 正文或已核对的操作说明。"])
     vague_report = VAGUE_REPORT.fullmatch(body.question) if not body.context and body.selected_source_id is None else None
     if answer.status == "clarify" and vague_report:
         answer.message = "请先确认报表、统计期间和异常表现。"

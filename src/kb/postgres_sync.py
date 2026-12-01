@@ -1,8 +1,9 @@
-"""Publish P3 documents to the pilot's index in an explicitly isolated database."""
+"""Publish and withdraw managed documents in PostgreSQL."""
 
 import json
 import math
 import re
+from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID
 
@@ -17,7 +18,7 @@ from src.kb.domain import EmbeddingProvider
 from src.kb.enrich import Processing
 from src.kb.providers.pg_hybrid import TERMS_SCHEMA, write_terms
 from src.kb.retrieval import index_signature
-from src.kb.sync import PreparedDocument, approval_id, prepare_source, source_report
+from src.kb.sync import AUTO_APPROVAL_ACTOR, PreparedDocument, approval_id, automatic_source, prepare_source, source_report
 
 
 TEST_DATABASE = re.compile(r"rag_p3_test_[a-z0-9_]{1,40}\Z")
@@ -33,6 +34,9 @@ TABLES = (
            PRIMARY KEY (document_id, version))""",
     """CREATE UNIQUE INDEX IF NOT EXISTS kb_p3_active_revision
        ON kb_p3_revisions (document_id) WHERE status = 'active'""",
+    """CREATE TABLE IF NOT EXISTS kb_auto_sync_snapshots (
+           source_id text PRIMARY KEY REFERENCES kb_p3_sources ON DELETE CASCADE,
+           approval_id text NOT NULL, valid_until timestamptz, report jsonb NOT NULL)""",
 )
 
 
@@ -77,10 +81,11 @@ async def disable(conn: AsyncConnection, source_id: str) -> None:
     documents = await conn.scalars(text("SELECT DISTINCT document_id FROM kb_p3_revisions WHERE source_id = :source"),
                                    {"source": source_id})
     await cancel_documents(conn, source_id, list(documents))
+    await conn.execute(text("DELETE FROM kb_auto_sync_snapshots WHERE source_id = :source"), {"source": source_id})
 
 
 async def publish(conn: AsyncConnection, document: PreparedDocument, source: SourcePolicy,
-                  embeddings: EmbeddingProvider, model: str, dimensions: int) -> None:
+                  embeddings: EmbeddingProvider, model: str, dimensions: int, *, prepared_hash: str | None = None) -> None:
     chunks = document.blocks
     vectors = await embeddings.aembed_documents([block.embedding_text or block.text for block in chunks])
     if len(vectors) != len(chunks) or any(len(vector) != dimensions or not any(vector) or
@@ -113,6 +118,10 @@ async def publish(conn: AsyncConnection, document: PreparedDocument, source: Sou
     revision = {"parents": document.parents, "children": history}
     if document.quarantined:
         revision["quarantined"] = document.quarantined
+    if review_reasons := document.report.get("pending_issues"):
+        revision["review_reasons"] = sorted(review_reasons)
+    if prepared_hash is not None:
+        revision["prepared_hash"] = prepared_hash
     await conn.execute(text("""INSERT INTO kb_p3_revisions
         (source_id, document_id, version, content_hash, status, blocks, chunk_ids)
         VALUES (:source, :document, :version, :hash, 'active', CAST(:blocks AS jsonb), CAST(:ids AS jsonb))"""),
@@ -121,13 +130,60 @@ async def publish(conn: AsyncConnection, document: PreparedDocument, source: Sou
                         "blocks": json.dumps(revision, ensure_ascii=False)})
 
 
+async def cached_report(conn: AsyncConnection, source_id: str, ticket: str) -> dict | None:
+    report = await conn.scalar(text("""SELECT report FROM kb_auto_sync_snapshots
+        WHERE source_id = :source AND approval_id = :approval
+          AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)"""), {"source": source_id, "approval": ticket})
+    if report is not None:
+        previous = report["sync"]
+        report["sync"] = {"created": 0, "updated": 0, "unchanged": previous["updated"] + previous["unchanged"],
+                          "withdrawn": 0, "active_blocks": previous["active_blocks"]}
+        report["cached"] = True
+    return report
+
+
+async def save_snapshot(conn: AsyncConnection, source: SourcePolicy, ticket: str,
+                        documents: list[PreparedDocument], report: dict) -> None:
+    if any({"timeout", "engine_error"} & doc.report.get("image_status", {}).get("ocr_counts", {}).keys()
+           for doc in documents):
+        await conn.execute(text("DELETE FROM kb_auto_sync_snapshots WHERE source_id = :source"), {"source": source.id})
+        return
+    lifetime = timedelta(days=source.max_age_days or 0)
+    expiry = min((doc.ref.modified_at + lifetime for doc in documents
+                  if source.max_age_days and doc.eligible), default=None)
+    await conn.execute(text("""INSERT INTO kb_auto_sync_snapshots (source_id, approval_id, valid_until, report)
+        VALUES (:source, :approval, :expiry, CAST(:report AS jsonb))
+        ON CONFLICT (source_id) DO UPDATE SET approval_id = excluded.approval_id, valid_until = excluded.valid_until,
+          report = excluded.report"""), {"source": source.id, "approval": ticket, "expiry": expiry,
+                                       "report": json.dumps(report, ensure_ascii=False)})
+
+
 async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, source: SourcePolicy,
                                processing: Processing, approval: str | None, *,
                                embeddings: EmbeddingProvider, model: str, dimensions: int,
-                               expected_published: int | None = None) -> dict:
-    database_url(engine.url.render_as_string(hide_password=False))
+                               expected_published: int | None = None, production_database: str | None = None) -> dict:
+    auto = processing.auto_admission
+    if auto:
+        if approval is not None:
+            raise ConnectorError("manual_ticket_requires_manual_processing")
+        source = automatic_source(source)
+    test_database = production_database is None
+    if test_database:
+        database_url(engine.url.render_as_string(hide_password=False))
+    elif engine.url.drivername != "postgresql+psycopg" or engine.url.database != production_database:
+        raise ConnectorError("managed_postgres_database_required")
+
     async with engine.begin() as conn:
-        await bootstrap(conn)
+        if test_database:
+            await bootstrap(conn)
+        else:
+            if await conn.scalar(text("SELECT current_database()")) != production_database:
+                raise ConnectorError("managed_postgres_database_required")
+            await ensure_managed_schema(conn)
+
+    async with engine.begin() as conn:
+        await conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+                           {"scope": f"rag-source:{source.id}"})
         catalog = connector.scan(source)
         if not source.confirmed_by:
             catalog.issues.append("visibility_confirmation_required")
@@ -141,9 +197,12 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
                                     {"source": source.id})).mappings().one_or_none()
         if approval is not None and approval != ticket:
             raise ConnectorError("source_approval_mismatch")
-        if not state or not state["enabled"] or state["fingerprint"] != policy:
-            if approval != ticket:
-                raise ConnectorError("source_approval_required")
+        same_policy = state and state["enabled"] and state["fingerprint"] == policy
+        if not same_policy and not auto and approval != ticket:
+            raise ConnectorError("source_approval_required")
+        if auto and same_policy and expected_published is None:
+            if cached := await cached_report(conn, source.id, ticket):
+                return cached
         try:
             documents = prepare_source(connector, source, catalog.refs, processing)
         except ConnectorError as error:
@@ -161,17 +220,26 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
             VALUES (:source, :policy, true)
             ON CONFLICT (source_id) DO UPDATE SET fingerprint = excluded.fingerprint, enabled = true"""),
                            {"source": source.id, "policy": policy})
-        active = dict((await conn.execute(text("""SELECT document_id, content_hash FROM kb_p3_revisions
-            WHERE source_id = :source AND status = 'active'"""), {"source": source.id})).all())
+        active = {row.document_id: (row.content_hash, row.review_reasons or [], row.prepared_hash) for row in (
+            await conn.execute(text("""SELECT document_id, content_hash, blocks->'review_reasons' AS review_reasons,
+                blocks->>'prepared_hash' AS prepared_hash
+                FROM kb_p3_revisions WHERE source_id = :source AND status = 'active'"""), {"source": source.id})
+        )}
         eligible = {item.ref.document_id: item for item in documents if item.eligible}
         withdrawn = sorted(active.keys() - eligible.keys())
         await cancel_documents(conn, source.id, withdrawn)
         updated = unchanged = 0
         for document_id, document in eligible.items():
-            if state and state["fingerprint"] == policy and active.get(document_id) == document.content_hash:
+            reasons = sorted(document.report.get("pending_issues", ()))
+            prepared_hash = None
+            if auto:
+                representation = [(block.chunk_id, block.text, block.embedding_text, block.metadata)
+                                  for block in document.blocks]
+                prepared_hash = sha256(json.dumps(representation, sort_keys=True).encode()).hexdigest()
+            if same_policy and active.get(document_id) == (document.content_hash, reasons, prepared_hash):
                 unchanged += 1
                 continue
-            await publish(conn, document, source, embeddings, model, dimensions)
+            await publish(conn, document, source, embeddings, model, dimensions, prepared_hash=prepared_hash)
             updated += 1
 
         final_catalog = connector.scan(source)
@@ -192,4 +260,8 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
                 "images_pending_review": sum(item.report.get("image_status", {}).get("pending_review", 0)
                                              for item in published),
             }
+        if auto:
+            report.update(approval_actor=AUTO_APPROVAL_ACTOR, cached=False)
+            report["sync"]["created"] = len(eligible.keys() - active.keys())
+            await save_snapshot(conn, source, ticket, documents, report)
         return report

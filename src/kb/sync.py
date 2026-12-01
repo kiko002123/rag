@@ -16,6 +16,7 @@ from src.kb.connectors.local_folder import Catalog, LocalFolder
 from src.kb.connectors.policy import SourcePolicy
 from src.kb.enrich import (IMAGE_REVIEW_NOTICE, PRIVILEGED_REPLY, VERSION, Processing, Review, action_risk,
                            conditions, decorative, reviewed_action_risk)
+from src.kb.ocr import automatic_ocr_status
 from src.kb.parsing.redaction import DETERMINISTIC, Redaction
 from src.kb.parsing.word import (PARSER_VERSION, InvalidWord, ParsedWord, SectionKey, WordBlock,
                                  normalized_heading, parse_word)
@@ -24,6 +25,12 @@ from src.kb.retrieval import index_signature, normalize
 
 SAMPLE_SIZE = 20
 SHINGLE_SIZE = 4
+AUTO_APPROVAL_ACTOR = "system:auto-sync"
+AUTO_PARSE_BLOCKERS = {"embedded_object_requires_review", "unparsed_content"}
+
+
+def automatic_source(source: SourcePolicy) -> SourcePolicy:
+    return source.model_copy(update={"confirmed_by": AUTO_APPROVAL_ACTOR, "release_gate": "published_only"})
 
 
 @dataclass(frozen=True)
@@ -131,15 +138,17 @@ def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef
             "unresolved": len(document.report.image_positions) - len(document.images),
             "pending_review": len(document.report.image_positions),
         }
-    if document.release_status in {"draft", "archived"} or (
-        source.release_gate == "published_only" and document.release_status != "published"
-    ):
+    auto = processing is not None and processing.auto_admission
+    published_only = auto or source.release_gate == "published_only"
+    if document.release_status in {"draft", "archived"} or (published_only and document.release_status != "published"):
         result.issues.add("release_gate")
     if source.max_age_days and ref.modified_at < datetime.now(UTC) - timedelta(days=source.max_age_days):
         result.issues.add("expired")
     block_review = processing is not None and processing.block_review
     if block_review:
         if result.issues & {"release_gate", "expired"}:
+            return result
+        if auto and result.issues & AUTO_PARSE_BLOCKERS:
             return result
         # Supported Word text remains usable when optional structures cannot be resolved.
         result.report["pending_issues"] = sorted(result.issues - {"unresolved_image"})
@@ -163,10 +172,17 @@ def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef
                                            "reasons": sorted(additional)})
                 continue
             result.issues.add("sensitive_requires_review")
-        if block_review and reviewed_action_risk(sanitized, processing) == "needs_privilege":
-            sanitized = PRIVILEGED_REPLY
+        if block_review:
+            risk = reviewed_action_risk(sanitized, processing)
+            if risk == "needs_privilege" or (auto and risk == "external_contact"):
+                sanitized = PRIVILEGED_REPLY
         if sanitized.strip():
             scrubbed.append(replace(block, text=sanitized))
+    if auto:
+        if scrubbed and all(block.text == PRIVILEGED_REPLY for block in scrubbed):
+            result.issues.add("high_risk_action")
+        if not scrubbed and result.quarantined:
+            result.issues.add("sensitive_requires_review")
     if processing is not None:
         packed = prepare_chunks(result, source, document, scrubbed, redaction, processing)
     else:
@@ -248,10 +264,14 @@ def prepare_images(result: PreparedDocument, source: SourcePolicy, document: Par
             if attempts < processing.ocr.max_images:
                 attempts += 1
                 found = processing.ocr.recognize(image)
-                status = found.status
-                if found.text:
+                status = (automatic_ocr_status(found, processing.ocr_auto_approve_confidence)
+                          if processing.auto_admission else found.status)
+                if found.text and (not processing.auto_admission or status == "auto_approved"):
                     safe, check = safe_image_text(result, source, redaction, processing, found.text)
-                    status = ("ready_for_review" if found.status == "recognized" else found.status) if safe else check
+                    if safe is None:
+                        status = check
+                    elif not processing.auto_admission and found.status == "recognized":
+                        status = "ready_for_review"
                     if safe:
                         if processing.block_review:
                             clues[section].append(safe)
@@ -259,8 +279,9 @@ def prepare_images(result: PreparedDocument, source: SourcePolicy, document: Par
                         else:
                             result.ocr_drafts[image.digest] = {"position": image.position, "text": safe,
                                                              "confidence": found.confidence, "status": status}
-            pending.append({**image_ref, "ocr_status": status})
             ocr_statuses[status] += 1
+            if status != "auto_approved":
+                pending.append({**image_ref, "ocr_status": status})
             continue
 
         if caption and caption.strip():
@@ -383,7 +404,7 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
     return result_chunks
 
 
-def mark_duplicates(documents: list[PreparedDocument], percent: int) -> None:
+def mark_duplicates(documents: list[PreparedDocument], percent: int, *, block: bool = True) -> None:
     indexed = defaultdict(list)
     for document in documents:
         if not document.signature:
@@ -397,13 +418,15 @@ def mark_duplicates(documents: list[PreparedDocument], percent: int) -> None:
             total = len(old.signature) + len(document.signature) - common
             if common * 100 >= percent * total:
                 for current, similar in ((document, old), (old, document)):
-                    current.issues.add("near_duplicate")
+                    if block:
+                        current.issues.add("near_duplicate")
                     current.duplicates.append(similar.ref.document_id)
         for shingle in document.signature:
             indexed[shingle].append(document)
-    for document in documents:
-        if document.duplicates:
-            document.blocks.clear()
+    if block:
+        for document in documents:
+            if document.duplicates:
+                document.blocks.clear()
 
 
 def prepare_source(connector: LocalFolder, source: SourcePolicy, refs: list[SourceDocumentRef],
@@ -412,6 +435,18 @@ def prepare_source(connector: LocalFolder, source: SourcePolicy, refs: list[Sour
     documents = [prepare(connector, source, ref, redaction, processing) for ref in refs]
     if processing is None or not processing.block_review:
         mark_duplicates(documents, source.near_duplicate_percent)
+    elif processing.auto_admission:
+        mark_duplicates(documents, source.near_duplicate_percent, block=False)
+        for item in documents:
+            if not item.eligible:
+                continue
+            pending = item.report["pending_issues"]
+            if item.duplicates:
+                pending.append("near_duplicate")
+            if pending:
+                for block in item.blocks:
+                    block.metadata["review_status"] = "pending"
+                    block.metadata["title"] += "［待复核］"
     else:
         identical = defaultdict(list)
         for item in documents:
@@ -481,6 +516,13 @@ def source_report(
         queue = []
         for item in documents:
             reasons = item.issues - {"release_gate", "expired", "minimum_chars"}
+            if processing.auto_admission:
+                reasons |= set(item.report.get("pending_issues", ())) & {"near_duplicate", "document_type_conflict"}
+                ocr = item.report.get("image_status", {}).get("ocr_counts", {})
+                if item.quarantined or ocr.get("sensitive") or needs_review(
+                    Counter(item.report.get("sensitive_categories", {})), source
+                ):
+                    reasons.add("sensitive_requires_review")
             if reasons:
                 rank, kind = next(((rank, kind) for rank, (kind, names) in enumerate(priority)
                                    if reasons & names), (len(priority), "parse_or_low_confidence"))
@@ -494,6 +536,8 @@ def source_report(
 
 def preview(connector: LocalFolder, source: SourcePolicy, processing: Processing | None = None, *,
             ocr_drafts: dict[str, dict] | None = None) -> dict:
+    if processing is not None and processing.auto_admission:
+        source = automatic_source(source)
     catalog = connector.scan(source)
     if catalog.issues:
         return source_report(source, catalog, [], sampled=False, processing=processing)

@@ -34,5 +34,38 @@ services:
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
 
+  # Opt in with `docker compose --profile auto-sync up -d auto-sync`.
+  # The mounted directory contains sources.yaml and its relative source directories.
+  auto-sync:
+    profiles: [auto-sync]
+    build:
+      context: .
+      target: with-ocr
+      args:
+        PYTHON_IMAGE: ${RAG_PYTHON_IMAGE:-python:3.12-slim}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-B", "-m", "scripts.auto_sync", "--sources", "/sync/sources.yaml",
+              "--interval", "${RAG_SYNC_INTERVAL_SECONDS:-300}"]
+    environment:
+      RAG_POSTGRES_PASSWORD: ${RAG_POSTGRES_PASSWORD:?set RAG_POSTGRES_PASSWORD}
+      RAG_EMBEDDING_BASE_URL: ${RAG_EMBEDDING_BASE_URL:?set RAG_EMBEDDING_BASE_URL}
+      RAG_EMBEDDING_API_KEY: ${RAG_EMBEDDING_API_KEY:?set RAG_EMBEDDING_API_KEY}
+      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-text-embedding-v4}
+      RAG_EMBEDDING_DIMENSIONS: ${RAG_EMBEDDING_DIMENSIONS:-512}
+      RAG_TIMEOUT_SECONDS: ${RAG_TIMEOUT_SECONDS:-30}
+      RAG_SYNC_ALLOW_CLOUD: ${RAG_SYNC_ALLOW_CLOUD:-false}
+      RAG_OCR_AUTO_APPROVE_CONFIDENCE: ${RAG_OCR_AUTO_APPROVE_CONFIDENCE:-75.0}
+      LANGSMITH_TRACING: "false"
+      LANGCHAIN_TRACING_V2: "false"
+    volumes:
+      - type: bind
+        source: ${RAG_SYNC_HOST_DIR:-./config}
+        target: /sync
+        read_only: true
+        bind:
+          create_host_path: false
+
 volumes:
   pgdata:
