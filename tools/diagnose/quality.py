@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from app import api
+from src.kb.dialogue_facts import resolve
 from scripts.scan_repository import word_matcher
 from src.kb.enrich import PRIVILEGED, PRIVILEGED_REPLY, READ_ONLY, SENTENCES
 from src.kb.providers.local_preview import tokens, overlap
@@ -141,7 +142,7 @@ async def measure(index, bare, provider, question, item=None, rival=None):
         report.update(rank=None, raw_rank=None, bare_rank=None, correct=0, wrong=0, reason=reason,
                       rival=0, rival_first=0, split=0, overlap=round(overlap(tokens(question), tokens(item.text)), 4))
         return report
-    query = question
+    query = resolve([], question).query
     vector = provider.vector(query)
     limit = api.RETRIEVAL["top_k"]
     async def top_five(retriever):

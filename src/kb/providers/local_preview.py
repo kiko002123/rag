@@ -3,57 +3,19 @@
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass
 from hashlib import blake2b
 
 from src.kb.enrich import (APPLIES, EXCLUDED, IMAGE_REVIEW_NOTICE, READ_ONLY, SENTENCES, load_processing,
                            reviewed_action_risk)
+from src.kb.dialogue_facts import CLAUSES, PERIOD, SCENARIOS, ReportDetails, report_details
 from src.kb.retrieval import normalize
 
 
 MODEL = "local-preview-1"
 TOKEN = re.compile(r"[a-z0-9_]+|[\u3400-\u9fff]+")
 EXACT = re.compile(r"(?<![a-z0-9_])(?:[a-z][a-z0-9]*_[a-z0-9_]+|[a-z]+\d+[a-z0-9]*|\d{3,})(?![a-z0-9_])")
-PERIOD = re.compile(
-    r"(?<![a-z0-9_])(?:19|20)\d{2}(?:\s*年(?:\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*[日号])?)?"
-    r"|[-./](?:0?[1-9]|1[0-2])(?:[-./](?:0?[1-9]|[12]\d|3[01]))?(?:\s*月)?)(?![a-z0-9_])"
-    r"|(?<![a-z0-9_])(?:0?[1-9]|1[0-2])\s*月(?:份|\s*\d{1,2}\s*[日号])?"
-    r"|本月|上个月|上月|本周|上周|昨天|今天"
-)
-CLAUSES = re.compile(r"[,，。！？!?；;\r\n]+")
-REPORT_NAME = re.compile(r"[a-z0-9_·()\-\u3400-\u9fff]{2,48}(?:表|日报|月报|季报|年报|汇总|明细)$")
-REPORT_LEAD = re.compile(r"^(?:请问|我查的是|查的是|查的|看的是|是|关于|报表(?:名称)?\s*[:：])\s*")
-GENERIC_REPORTS = {"这个报表", "这张报表", "该报表", "那张报表", "当前报表", "同一张报表", "整张报表", "整张表"}
-SCENARIOS = {
-    "整张空白": re.compile(r"(?:整[张份]|整表|全表|全部).{0,5}(?:空白|为空|无数据|没(?:有)?数据)"
-                        r"|全空|空表|(?:数据|报表)未生成|(?:未|没(?:有)?)生成(?:数据|报表)"),
-    "部分缺数": re.compile(r"(?:部分|个别).{0,8}(?:缺数|缺失|无数据|没(?:有)?数据)"
-                        r"|(?:只有|仅有).{0,12}(?:缺数|缺失|无数据|没(?:有)?数据)"),
-    "数字对不上": re.compile(r"(?:有数据但)?(?:数字|数值|金额|合计|汇总|数据)(?:对不上|不一致|不匹配)"),
-}
 LIST_PREFIX = re.compile(r"^\s*(?:[（(]?[一二三四五六七八九十0-9]+[、.．）)]|[-•])?\s*")
 FOLLOW_UP = re.compile(r"^(?:请)?(?:按此情况继续|继续|这个适用吗)[。！?？]?$|^按此情况继续\s*[·：:]")
-
-
-@dataclass(frozen=True)
-class ReportDetails:
-    name: str = ""
-    period: str = ""
-    scenario: str = ""
-
-
-def report_details(text: str) -> ReportDetails:
-    value = normalize(text)
-    period = PERIOD.search(value)
-    scenes = [label for label, pattern in SCENARIOS.items() if pattern.search(value)]
-    name = ""
-    for clause in CLAUSES.split(value):
-        cuts = [found.start() for pattern in (*SCENARIOS.values(), PERIOD) if (found := pattern.search(clause))]
-        label = REPORT_LEAD.sub("", clause[:min(cuts, default=len(clause))].strip()).replace(" ", "")
-        if REPORT_NAME.fullmatch(label) and label not in GENERIC_REPORTS:
-            name = label
-            break
-    return ReportDetails(name, period[0] if period else "", scenes[0] if len(scenes) == 1 else "")
 
 
 def focus_query(question: str, previous: list[str]) -> tuple[str, ReportDetails]:

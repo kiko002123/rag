@@ -21,6 +21,7 @@ from starlette.types import Lifespan
 
 from app.pilot_config import CONFIG, check_embedding_dimension
 from app.dialogue import install, inspector
+from src.kb.dialogue_facts import resolve
 from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 from src.kb.answer_guard import entity_source, privileged, separate_observation, trial_privileged
@@ -466,11 +467,18 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
         record("question", "privileged")
         return AnswerResponse(status="insufficient_evidence", message=PRIVILEGED_REPLY, checks=[], candidates=[],
                               missing_information=["交接现场现象、影响范围和已做核对给原系统有权限人员。"])
-    source = await get_source(body.selected_source_id, request) if body.selected_source_id is not None else None
     head, tail = RETRIEVAL["context_head_messages"], RETRIEVAL["context_tail_messages"]
     search_context = body.context[:head] + body.context[head:][-tail:]
     search_context = [item[:RETRIEVAL["context_max_chars"]] for item in search_context]
     query = "\n".join([*search_context, body.question])
+    facts = resolve([m[:RETRIEVAL["context_max_chars"]] for m in body.context], body.question) if dialogue else None
+    if facts:
+        query = facts.query
+        if not query:
+            return AnswerResponse(status="clarify", message="需要重新确认当前情况。", checks=[], candidates=[],
+                                  missing_information=["现在看到的异常是什么？"])
+    selected_id = None if facts and facts.changed else body.selected_source_id
+    source = await get_source(selected_id, request) if selected_id is not None else None
     retrieval = getattr(request.app.state, "retrieval", None)
     started = perf_counter()
     try:
@@ -520,12 +528,18 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
             if parent and parent != item["text"]:
                 item["parent_context"] = parent
     prompt_data = {"question": body.question, "sources": evidence}
-    if body.context:
+    if facts and facts.changed:
+        prompt_data["question"] = query
+    elif facts and facts.withdrawn:
+        prompt_data["earlier_user_messages"] = list(facts.confirmed)
+    elif body.context:
         prompt_data["earlier_user_messages"] = body.context
     if source is not None:
         prompt_data["selected_source_id"] = str(source.chunk_id)
     payload = json.dumps(prompt_data, ensure_ascii=False)
     system_prompt = ANSWER_PROMPT.replace(REPORT_GUIDANCE, TRIAL_GUIDANCE) if dialogue else ANSWER_PROMPT
+    if facts and facts.checked:
+        system_prompt += "\n用户明确说已完成的核对不能再次建议。若没有后续依据，请说明还需要什么资料。"
     if any("parent_context" in item for item in evidence):
         system_prompt += "\nparent_context 只用于判断适用背景。核对动作的引用必须由对应的 text 支持。"
     try:
@@ -538,6 +552,16 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
             # The frozen legacy endpoint returns 502 for a foreign citation.
             answer.verify_citations(candidates)
         answer = guard_answer(answer, candidates, body, trial=dialogue, preview=local_preview)
+        if facts and facts.checked and answer.checks:
+            remaining = [step for step in answer.checks if not facts.already_checked(step.action)]
+            if not remaining and answer.message != PRIVILEGED_REPLY:
+                answer = Answer(status="insufficient_evidence", message="已记录你做过的核对，当前出处没有新的核对步骤。",
+                                checks=[], missing_information=["请补充核对结果或后续处理记录。"])
+            else:
+                answer.checks = remaining
+                if not remaining:
+                    answer.status = "insufficient_evidence"
+                    answer.missing_information = ["请把已做的核对交给有权限人员。"]
         if dialogue:
             answer.verify_citations(candidates)
     except (ProviderUnavailable, ValueError) as error:
