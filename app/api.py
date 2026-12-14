@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from starlette.types import Lifespan
 
 from app.pilot_config import CONFIG, check_embedding_dimension
+from app.dialogue import install, inspector
 from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 from src.kb.answer_guard import entity_source, privileged, separate_observation, trial_privileged
@@ -30,7 +31,7 @@ from src.kb.parsing.redaction import Redaction
 from src.kb.postgres_sync import database_url, ensure_managed_schema
 from src.kb.providers.pg_hybrid import PgHybridIndex, backfill_legacy_terms
 from src.kb.providers.replay import Recording, ReplayProvider
-from src.kb.retrieval import PROFILES, HybridRetriever, analyze_query, lexicon, load_retrieval
+from src.kb.retrieval import PROFILES, analyze_query, lexicon
 from src.kb.telemetry import AskMetrics, EventLog, elapsed_ms
 
 logger = logging.getLogger(__name__)
@@ -179,8 +180,8 @@ async def assessment_lifespan(app: FastAPI, profile: str, mode: str, replay: str
     try:
         app.state.cases = CaseStore(engine, settings)
         await app.state.cases.initialize_feedback()
-        app.state.retrieval = HybridRetriever(PgHybridIndex(engine), load_retrieval(), profile,
-                                              settings.embedding_model, rerank)
+        install(app.state, PgHybridIndex(engine), settings.embedding_model, profile, storage="postgres",
+                reranker=rerank)
         app.state.chat = chat
         yield
     finally:
@@ -198,6 +199,9 @@ async def lifespan(app: FastAPI):
             yield
         return
     settings = Settings()
+    app.state.dialogue = True
+    app.state.storage = "postgres"
+    app.state.chat_model = settings.chat_model
     engine = create_async_engine(settings.database_url(), hide_parameters=True)
     try:
         path = getattr(settings, "telemetry_file", None)
@@ -207,14 +211,13 @@ async def lifespan(app: FastAPI):
         if settings.retrieval_profile == "vector":
             app.state.vectors = await app.state.cases.vector_store()
         else:
-            config = load_retrieval()
             lexicon()
             async with engine.begin() as conn:
                 await ensure_managed_schema(conn)
                 await backfill_legacy_terms(conn, settings.embedding_model)
             reranker = settings.reranking() if settings.retrieval_profile in {"rerank", "filtered"} else None
-            app.state.retrieval = HybridRetriever(PgHybridIndex(engine, include_legacy=True), config,
-                                                  settings.retrieval_profile, settings.embedding_model, reranker)
+            install(app.state, PgHybridIndex(engine, include_legacy=True), settings.embedding_model,
+                    settings.retrieval_profile, storage="postgres", reranker=reranker)
         await app.state.cases.initialize_feedback()
         app.state.chat = settings.chat(Answer)
         yield
@@ -235,8 +238,11 @@ async def assistant(request: Request):
     elif isinstance(getattr(state, "chat", None), ReplayProvider):
         mode = "离线回放 · 未调用大模型"
     else:
-        mode = "大模型生成 · 百炼"
+        model = getattr(state, "chat_model", "")
+        mode = "大模型生成 · " + ("DeepSeek" if str(model).startswith("deepseek-") else "百炼")
     page = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    if getattr(state, "diagnostic_inspector", False):
+        page = page.replace("</header>", "</header>" + inspector(state), 1)
     return HTMLResponse(page.replace("<!-- generation-mode -->", escape(mode)), headers={"Cache-Control": "no-store"})
 
 
@@ -329,10 +335,10 @@ def no_supported_action() -> Answer:
                   checks=[], missing_information=["请补充具体的异常现象，或提供适用于该问题的处理记录。"])
 
 
-def trial_answer(data) -> Answer:
+def trial_answer(data, candidates: list[Candidate]) -> Answer:
     """Recover only unambiguous, non-actionable states or independently valid checks."""
     try:
-        return Answer.model_validate(data)
+        complete = Answer.model_validate(data)
     except ValidationError as error:
         record_schema(error)
         if not isinstance(data, dict) or data.keys() - Answer.model_fields.keys():
@@ -369,6 +375,10 @@ def trial_answer(data) -> Answer:
         if not valid:
             return no_supported_action()
         return Answer(status="answered", message="请按以下出处核对。", checks=valid, missing_information=[])
+    # A well-formed answer with a foreign citation keeps the legacy /ask 502.
+    # A recovered fragment is never shown without filtering and a final citation check.
+    complete.verify_citations(candidates)
+    return complete
 
 
 def guard_answer(answer: Answer, candidates: list[Candidate], body: ChatQuestion, *,
@@ -434,14 +444,15 @@ async def answer_question(body: ChatQuestion, request: Request, metrics: AskMetr
 
 async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMetrics | None = None) -> AnswerResponse:
     local_preview = getattr(request.app.state, "local_preview", False)
-    llm_trial = getattr(request.app.state, "llm_trial", False)
-    if llm_trial:
+    cloud_trial = getattr(request.app.state, "llm_trial", False)
+    dialogue = getattr(request.app.state, "dialogue", False) or cloud_trial
+    if dialogue:
         redaction = Redaction.for_names([])
         if any(redaction.mask(text)[1] or re.search(r"sk-[a-zA-Z0-9_-]{12,}", text)
                for text in [body.question, *body.context]):
             return AnswerResponse(status="insufficient_evidence", message="发现疑似敏感信息，本轮没有发往云端。",
                                   checks=[], candidates=[], missing_information=["请新建对话，只使用虚构信息演练。"])
-    restricted_query = trial_privileged(body.question) if llm_trial else PRIVILEGED.search(body.question)
+    restricted_query = trial_privileged(body.question) if dialogue else PRIVILEGED.search(body.question)
     if restricted_query:
         record("question", "privileged")
         return AnswerResponse(status="insufficient_evidence", message=PRIVILEGED_REPLY, checks=[], candidates=[],
@@ -450,8 +461,7 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
     head, tail = RETRIEVAL["context_head_messages"], RETRIEVAL["context_tail_messages"]
     search_context = body.context[:head] + body.context[head:][-tail:]
     search_context = [item[:RETRIEVAL["context_max_chars"]] for item in search_context]
-    query = (request.app.state.chat.retrieval_query(body.question, search_context) if local_preview else
-             "\n".join([*search_context, body.question]))
+    query = "\n".join([*search_context, body.question])
     retrieval = getattr(request.app.state, "retrieval", None)
     started = perf_counter()
     try:
@@ -479,7 +489,7 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
             selected = Candidate(**source.model_dump(), cosine_distance=None)
             selected._needs_privilege = source._needs_privilege
         candidates = [selected, *(item for item in candidates if item.chunk_id != source.chunk_id)][:RETRIEVAL["top_k"]]
-    if not candidates and not local_preview:
+    if not candidates and (dialogue or not local_preview):
         return AnswerResponse(
             status="insufficient_evidence",
             message="当前知识库没有可用于回答的案例。",
@@ -492,7 +502,7 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
         {"id": str(candidate.chunk_id), "text": candidate.text}
         for candidate in candidates
     ]
-    if local_preview:
+    if dialogue or local_preview:
         for item, candidate in zip(evidence, candidates, strict=True):
             item.update(title=candidate.title, section=candidate.section)
     if search:
@@ -506,7 +516,7 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
     if source is not None:
         prompt_data["selected_source_id"] = str(source.chunk_id)
     payload = json.dumps(prompt_data, ensure_ascii=False)
-    system_prompt = ANSWER_PROMPT.replace(REPORT_GUIDANCE, TRIAL_GUIDANCE) if llm_trial else ANSWER_PROMPT
+    system_prompt = ANSWER_PROMPT.replace(REPORT_GUIDANCE, TRIAL_GUIDANCE) if dialogue else ANSWER_PROMPT
     if any("parent_context" in item for item in evidence):
         system_prompt += "\nparent_context 只用于判断适用背景。核对动作的引用必须由对应的 text 支持。"
     try:
@@ -514,17 +524,17 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
             ("system", system_prompt),
             ("human", f"请处理以下案例问答请求。\n{payload}\n结合适用条件给出约定格式的答复。"),
         ])
-        answer = trial_answer(generated) if llm_trial else Answer.model_validate(generated)
-        if not llm_trial:
+        answer = trial_answer(generated, candidates) if dialogue else Answer.model_validate(generated)
+        if not dialogue:
             # The frozen legacy endpoint returns 502 for a foreign citation.
             answer.verify_citations(candidates)
-        answer = guard_answer(answer, candidates, body, trial=llm_trial, preview=local_preview)
-        if llm_trial:
+        answer = guard_answer(answer, candidates, body, trial=dialogue, preview=local_preview)
+        if dialogue:
             answer.verify_citations(candidates)
     except (ProviderUnavailable, ValueError) as error:
         logger.warning("generation_failed %s", type(error.__cause__ or error).__name__)
-        reason = getattr(request.app.state.chat, "trial_error", None) if llm_trial else None
-        if llm_trial and isinstance(error, (ValidationError, InvalidGeneration)):
+        reason = getattr(request.app.state.chat, "trial_error", None) if cloud_trial else None
+        if dialogue and isinstance(error, (ValidationError, InvalidGeneration)):
             reason = "助手返回的格式不完整，未展示未经核对的建议。请重试或先查看相关案例。"
         raise HTTPException(502, detail={
             "code": "generation_unavailable",
@@ -538,7 +548,7 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
             answer = Answer(status="insufficient_evidence", message=IMAGE_REVIEW_NOTICE, checks=[],
                             missing_information=["可引用的 Word 正文或已核对的操作说明。"])
     vague_report = VAGUE_REPORT.fullmatch(body.question) if not body.context and body.selected_source_id is None else None
-    if answer.status == "clarify" and vague_report and not llm_trial:
+    if answer.status == "clarify" and vague_report and not dialogue:
         answer.message = "请先确认报表、统计期间和异常表现。"
         answer.checks = []
         report_question = "具体是哪张报表？" if vague_report["system"] else "是哪个系统的哪张报表？"

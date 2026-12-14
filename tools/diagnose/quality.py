@@ -135,11 +135,19 @@ async def measure(index, bare, provider, question, item=None, rival=None):
     report["state"] = STATE[answer.status]
     if item is None:
         return report
-    query = provider.retrieval_query(question, [])
+    if not answer.candidates:
+        # A pre-retrieval refusal must not be scored against a second, hypothetical search.
+        reason = "guarded" if answer.message == api.PRIVILEGED_REPLY or "疑似敏感信息" in answer.message else "empty"
+        report.update(rank=None, raw_rank=None, bare_rank=None, correct=0, wrong=0, reason=reason,
+                      rival=0, rival_first=0, split=0, overlap=round(overlap(tokens(question), tokens(item.text)), 4))
+        return report
+    query = question
     vector = provider.vector(query)
     hits = (await state.retrieval.search(query, vector)).chunks
+    if [str(c.chunk_id) for c in answer.candidates] != [h.id for h in hits[:api.RETRIEVAL["top_k"]]]:
+        raise ValueError("diagnostic_retrieval_mismatch")
     raw = index.ranking(vector)
-    plain = HybridRetriever(bare, state.retrieval.config, "vector", state.retrieval.model)
+    plain = HybridRetriever(bare, state.retrieval.config, state.retrieval.profile, state.retrieval.model)
     without_header = (await plain.search(query, vector)).chunks
     cited = {str(k) for check in answer.checks for k in check.source_ids}
     position = rank(hits, item.gold)

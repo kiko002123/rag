@@ -25,7 +25,6 @@ from src.kb.ocr import Tesseract
 from src.kb.postgres_sync import bootstrap, database_url, synchronize_postgres
 from src.kb.providers.local_preview import MODEL, LocalPreview
 from src.kb.providers.pg_hybrid import PgHybridIndex
-from src.kb.retrieval import HybridRetriever, load_retrieval
 from src.kb.sync import approval_id
 
 
@@ -80,12 +79,14 @@ def ensure_database(url) -> None:
 @asynccontextmanager
 async def preview_lifespan(app, url):
     engine = create_async_engine(url, hide_parameters=True)
+    from app.dialogue import install, profile_from_env
     settings = PreviewSettings(LocalPreview(DIMENSIONS))
     try:
         async with engine.begin() as conn:
             await bootstrap(conn)
         app.state.cases = CaseStore(engine, settings)
-        app.state.retrieval = HybridRetriever(PgHybridIndex(engine), load_retrieval(), "vector", MODEL, None)
+        install(app.state, PgHybridIndex(engine), MODEL, profile_from_env(), storage="postgres")
+        app.state.diagnostic_inspector = True
         app.state.chat = settings.provider
         app.state.local_preview = True
         await app.state.cases.initialize_feedback()

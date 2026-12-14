@@ -14,7 +14,8 @@ from src.kb.connectors.policy import SourcePolicy
 from src.kb.domain import RankedChunk
 from src.kb.enrich import load_processing
 from src.kb.providers.local_preview import LocalPreview, MODEL
-from src.kb.retrieval import HybridRetriever, load_retrieval
+from app.dialogue import install, profile_from_env
+from src.kb.retrieval import index_terms
 from src.kb.sync import prepare_source
 
 
@@ -91,10 +92,11 @@ def unit(vector):
 
 
 class MemoryIndex:
-    """P2b vector-only contract. No credentials, cloud, storage or feedback writes."""
+    """Use the same token/index inputs as PG, without a credential or database."""
     def __init__(self, docs, provider, *, header=True):
         self.rows = {}
         self.vectors = {}
+        self.terms = {}
         self.parent_text = {}
         for doc in docs:
             if not doc.eligible:
@@ -103,8 +105,9 @@ class MemoryIndex:
             for block in doc.blocks:
                 meta = dict(block.metadata, kb_document_id=key, source_file=doc.ref.external_id)
                 self.rows[block.chunk_id] = RankedChunk(block.chunk_id, block.text, meta, None)
-                text = block.embedding_text if header else block.text
+                text = (block.embedding_text or block.text) if header else block.text
                 self.vectors[block.chunk_id] = unit(provider.vector(text))
+                self.terms[block.chunk_id] = index_terms(text)
                 self.parent_text[block.chunk_id] = doc.parents[meta["parent_id"]]
 
     def without(self, excluded):
@@ -113,6 +116,7 @@ class MemoryIndex:
             if hit.metadata["kb_document_id"] != excluded:
                 subset.rows[key] = hit
                 subset.vectors[key] = self.vectors[key]
+                subset.terms[key] = self.terms[key]
                 subset.parent_text[key] = self.parent_text[key]
         return subset
 
@@ -122,16 +126,34 @@ class MemoryIndex:
                   for key, values in self.vectors.items()]
         return [replace(self.rows[key], distance=distance) for distance, key in sorted(scores)]
 
+    @staticmethod
+    def matches(row, scope):
+        meta = row.metadata
+        return ((not scope.model or scope.model == MODEL)
+                and (not scope.system or meta.get("system") == scope.system)
+                and (not scope.doc_type or meta.get("doc_type") == scope.doc_type)
+                and (not scope.strict_project or not scope.project or meta.get("project_key") == scope.project))
+
     async def vector(self, vector, scope, limit):
-        assert not (scope.system or scope.doc_type or scope.project)
-        return self.ranking(vector)[:limit]
+        return [hit for hit in self.ranking(vector) if self.matches(hit, scope)][:limit]
+
+    async def keyword(self, terms, scope, limit):
+        # PG stores distinct encoded tokens with uniform weight. For a disjunction
+        # each matching position supplies one cover to ts_rank_cd.
+        tokens, exact = set(terms.tokens), set(terms.exact)
+        ranked = []
+        for key, stored in self.terms.items():
+            count = len(tokens.intersection(stored.tokens))
+            if count and self.matches(self.rows[key], scope):
+                ranked.append((-len(exact.intersection(stored.exact)), -count, key))
+        return [self.rows[key] for _, _, key in sorted(ranked)[:limit]]
 
     async def parents(self, chunks):
         return {hit.id: self.parent_text[hit.id] for hit in chunks}
 
     async def source(self, chunk_id, model):
         hit = self.rows.get(str(chunk_id))
-        if hit is None:
+        if hit is None or model != MODEL:
             return None
         metadata = dict(hit.metadata)
         return dict(content=hit.page_content, source_file=metadata.pop("source_file"),
@@ -147,7 +169,7 @@ def attach(state, index, provider):
     settings = SimpleNamespace(embedding_model=MODEL, embedding_dimensions=provider.dimensions,
                                embeddings=lambda: provider)
     state.cases = TrialCases(None, settings)
-    state.retrieval = HybridRetriever(index, load_retrieval(), "vector", MODEL)
+    install(state, index, MODEL, profile_from_env(), storage="memory")
     state.local_preview = True
     state.chat = provider
 
@@ -160,6 +182,7 @@ def trial_app(documents, provider, metrics, *, chat_session=None, label=None):
     @asynccontextmanager
     async def lifespan(app):
         attach(app.state, MemoryIndex(documents, provider), provider)
+        app.state.diagnostic_inspector = True
         app.state.telemetry = metrics
         if chat_session is None:
             yield

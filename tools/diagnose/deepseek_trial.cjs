@@ -27,6 +27,14 @@ async function main() {
     page.setDefaultTimeout(65000);
     await page.goto(url);
     assert.match(await page.locator(".generation-mode").innerText(), /DeepSeek/);
+    const config = page.locator("#retrieval-settings");
+    await config.locator("summary").click();
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({width, height:width === 360 ? 800 : 900});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({path:path.join(target, width + "-config.png"), fullPage:true});
+    }
+    await config.locator("summary").click();
     for (const [name, question, reset] of cases) {
       if (reset) await page.click("#reset");
       await page.fill("#question", question);

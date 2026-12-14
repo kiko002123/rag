@@ -1,0 +1,5 @@
+#!/bin/sh
+case "$0" in
+    */*) cd "${0%/*}" || exit 1 ;;
+esac
+exec "${PYTHON:-python3}" -B -m src.kb "$@"

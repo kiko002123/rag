@@ -83,6 +83,8 @@ def add_source(output: Path) -> dict:
 def parse_args(argv: list[str] | None):
     parser = argparse.ArgumentParser(prog="kb", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    dump = commands.add_parser("config").add_subparsers(dest="action", required=True).add_parser("dump")
+    dump.add_argument("--effective", action="store_true", required=True)
     sources = commands.add_parser("sources").add_subparsers(dest="action", required=True)
     sources.add_parser("add").add_argument("--output", required=True, type=Path)
     connector = commands.add_parser("connector").add_subparsers(dest="action", required=True)
@@ -169,6 +171,9 @@ def ocr_preview(args, connector: LocalFolder, source: SourcePolicy) -> dict:
 
 
 def execute(args) -> dict:
+    if args.command == "config":
+        from app.dialogue import effective
+        return effective()
     if args.command == "sources":
         return add_source(args.output)
     if args.command == "connector":

@@ -60,6 +60,13 @@ button.primary:hover:not(:disabled) { opacity: .9; background: var(--accent); }
   padding: 12px clamp(12px, 4vw, 25px);
   border-bottom: 1px solid var(--line);
 }
+#retrieval-settings {
+  padding: 6px clamp(12px, 4vw, 25px);
+  text-align: right;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#retrieval-settings summary { cursor: pointer; color: var(--accent); }
 .generation-mode {
   padding: 7px clamp(12px, 4vw, 25px);
   font-size: 13px;
