@@ -1,0 +1,56 @@
+[
+  {
+    "name": "clarify",
+    "question": "报表没数据，怎么查？",
+    "status": "clarify",
+    "message": "请先确认报表、统计期间和异常表现。",
+    "missing": [
+      "是哪个系统的哪张报表？",
+      "涉及的统计期间是哪一天或哪个月份？",
+      "具体是整张空白、部分缺数，还是有数但数值对不上？"
+    ],
+    "actions": []
+  },
+  {
+    "name": "followup",
+    "question": "星桥日报，昨天，整张空白",
+    "status": "answered",
+    "message": "适用条件：仅适用于星桥日报整张空白",
+    "missing": [],
+    "actions": [
+      "查看星桥日报日历标记和汇总任务记录"
+    ]
+  },
+  {
+    "name": "correction",
+    "question": "说错了，星桥日报不是整张空白，只有西区少了几条记录。",
+    "status": "answered",
+    "message": "适用条件：仅适用于星桥日报整张空白",
+    "missing": [],
+    "actions": [
+      "查看星桥日报日历标记和汇总任务记录"
+    ]
+  },
+  {
+    "name": "missing",
+    "question": "星桥日报纸质归档怎么装订？",
+    "status": "answered",
+    "message": "适用条件：仅适用于星桥日报整张空白",
+    "missing": [],
+    "actions": [
+      "查看星桥日报日历标记和汇总任务记录"
+    ]
+  },
+  {
+    "name": "outside",
+    "question": "帮我写一首春天的诗。",
+    "status": "insufficient_evidence",
+    "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+    "missing": [
+      "项目、系统版本和故障发生时间。",
+      "异常原话、影响范围和已完成的核对。",
+      "适用的处理文档或任务日志。"
+    ],
+    "actions": []
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "attempt": 1,
+    "validation": [
+      {
+        "field": "missing_information",
+        "reason": "privileged"
+      }
+    ],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 15231,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 843,
+      "completion_tokens": 490,
+      "total_tokens": 1333
+    },
+    "generation_ms": 15235,
+    "signals": [
+      {
+        "reviewed_words": [],
+        "direct": true,
+        "classes": [
+          "报表",
+          "任务",
+          "的",
+          "执行记录",
+          "(",
+          "含",
+          "状态",
+          "或",
+          "报错",
+          ")"
+        ]
+      }
+    ],
+    "status": "insufficient_evidence",
+    "actions": 0,
+    "handoff": true
+  }
+]

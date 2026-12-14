@@ -1,0 +1,241 @@
+{
+  "batches": {
+    "aihubs-validation/requests.json": {
+      "attempts": 5,
+      "http_200": 5,
+      "prompt_tokens": 4166,
+      "completion_tokens": 1587,
+      "total_tokens": 5753,
+      "median_generation_ms": 17918,
+      "pages": 5,
+      "page_200": 5,
+      "median_page_ms": 17965,
+      "citations": 1,
+      "opened": 1,
+      "exact_action": 1,
+      "first_clarify": 0,
+      "followup_answer": 1,
+      "correction_privilege": 1,
+      "statuses": [
+        "insufficient_evidence",
+        "answered",
+        "insufficient_evidence",
+        "insufficient_evidence",
+        "insufficient_evidence"
+      ],
+      "events": [
+        [],
+        [],
+        [
+          {
+            "field": "missing_information",
+            "reason": "privileged"
+          }
+        ],
+        [],
+        []
+      ]
+    },
+    "aihubs-validation/probe-before.json": {
+      "attempts": 1,
+      "http_200": 1,
+      "prompt_tokens": 843,
+      "completion_tokens": 490,
+      "total_tokens": 1333,
+      "median_generation_ms": 15235
+    },
+    "aihubs-validation-fix/requests.json": {
+      "attempts": 5,
+      "http_200": 5,
+      "prompt_tokens": 4304,
+      "completion_tokens": 1323,
+      "total_tokens": 5627,
+      "median_generation_ms": 5094,
+      "pages": 5,
+      "page_200": 5,
+      "median_page_ms": 5148,
+      "citations": 1,
+      "opened": 1,
+      "exact_action": 0,
+      "first_clarify": 0,
+      "followup_answer": 1,
+      "correction_privilege": 0,
+      "statuses": [
+        "insufficient_evidence",
+        "answered",
+        "insufficient_evidence",
+        "insufficient_evidence",
+        "insufficient_evidence"
+      ],
+      "events": [
+        [],
+        [],
+        [],
+        [
+          {
+            "field": "answer",
+            "reason": "value_error"
+          },
+          {
+            "field": "missing_information",
+            "reason": "missing_gap"
+          }
+        ],
+        [
+          {
+            "field": "answer",
+            "reason": "value_error"
+          },
+          {
+            "field": "missing_information",
+            "reason": "missing_gap"
+          }
+        ]
+      ]
+    },
+    "aihubs-validation-final/requests.json": {
+      "attempts": 5,
+      "http_200": 5,
+      "prompt_tokens": 4350,
+      "completion_tokens": 1367,
+      "total_tokens": 5717,
+      "median_generation_ms": 4428,
+      "pages": 5,
+      "page_200": 5,
+      "median_page_ms": 4478,
+      "citations": 0,
+      "opened": 0,
+      "exact_action": 0,
+      "first_clarify": 1,
+      "followup_answer": 0,
+      "correction_privilege": 0,
+      "statuses": [
+        "clarify",
+        "insufficient_evidence",
+        "insufficient_evidence",
+        "insufficient_evidence",
+        "insufficient_evidence"
+      ],
+      "events": [
+        [],
+        [
+          {
+            "field": "checks.action",
+            "reason": "privileged"
+          }
+        ],
+        [],
+        [
+          {
+            "field": "answer",
+            "reason": "value_error"
+          },
+          {
+            "field": "missing_information",
+            "reason": "missing_gap"
+          }
+        ],
+        [
+          {
+            "field": "answer",
+            "reason": "value_error"
+          },
+          {
+            "field": "missing_information",
+            "reason": "missing_gap"
+          }
+        ]
+      ]
+    },
+    "aihubs-validation/followup-probe-initial.json": {
+      "attempts": 5,
+      "http_200": 5,
+      "prompt_tokens": 4339,
+      "completion_tokens": 1353,
+      "total_tokens": 5692,
+      "median_generation_ms": 4634
+    },
+    "aihubs-validation-repeat/requests.json": {
+      "attempts": 5,
+      "http_200": 5,
+      "prompt_tokens": 4350,
+      "completion_tokens": 1295,
+      "total_tokens": 5645,
+      "median_generation_ms": 3872,
+      "pages": 5,
+      "page_200": 5,
+      "median_page_ms": 3913,
+      "citations": 1,
+      "opened": 1,
+      "exact_action": 1,
+      "first_clarify": 1,
+      "followup_answer": 1,
+      "correction_privilege": 0,
+      "statuses": [
+        "clarify",
+        "answered",
+        "insufficient_evidence",
+        "insufficient_evidence",
+        "insufficient_evidence"
+      ],
+      "events": [
+        [],
+        [],
+        [],
+        [
+          {
+            "field": "answer",
+            "reason": "value_error"
+          },
+          {
+            "field": "missing_information",
+            "reason": "missing_gap"
+          }
+        ],
+        [
+          {
+            "field": "answer",
+            "reason": "value_error"
+          },
+          {
+            "field": "missing_information",
+            "reason": "missing_gap"
+          }
+        ]
+      ]
+    }
+  },
+  "all": {
+    "attempts": 26,
+    "http_200": 26,
+    "prompt_tokens": 22352,
+    "completion_tokens": 7415,
+    "total_tokens": 29767,
+    "median_generation_ms": 4761.5,
+    "pages": 20,
+    "page_200": 20,
+    "median_page_ms": 4847.5,
+    "citations": 3,
+    "opened": 3,
+    "exact_action": 2,
+    "first_clarify": 2,
+    "followup_answer": 3,
+    "correction_privilege": 1,
+    "remaining": 74,
+    "models": [
+      "deepseek-v4.1-flash"
+    ],
+    "peak_generation_ms": 19625
+  },
+  "final_two_browser_runs": {
+    "pages": 10,
+    "page_200": 10,
+    "median_page_ms": 4195.5,
+    "citations": 1,
+    "opened": 1,
+    "exact_action": 1,
+    "first_clarify": 2,
+    "followup_answer": 1,
+    "correction_privilege": 0
+  }
+}

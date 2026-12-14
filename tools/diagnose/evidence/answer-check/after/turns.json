@@ -1,0 +1,65 @@
+[
+  {
+    "name": "observation",
+    "http": 200,
+    "status": "insufficient_evidence",
+    "message": "还缺少适用于部分缺数的核对记录。",
+    "gaps": [
+      "请提供汇总任务的执行状态和报错记录。"
+    ],
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "gap",
+    "http": 200,
+    "status": "insufficient_evidence",
+    "message": "我能帮你查运维知识库。现有资料不足以回答这个问题。",
+    "gaps": [
+      "与这个问题直接相关的说明或处理记录。"
+    ],
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "outside",
+    "http": 200,
+    "status": "insufficient_evidence",
+    "message": "我只能根据知识库协助排查运维问题。",
+    "gaps": [
+      "如果需要排障，请描述遇到问题的系统和具体表现。"
+    ],
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "invalid",
+    "http": 502,
+    "status": "error",
+    "message": "助手返回的格式不完整，未展示未经核对的建议。请重试或先查看相关案例。",
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "retry",
+    "http": 200,
+    "status": "clarify",
+    "message": "先确认缺数范围。",
+    "gaps": [
+      "是所有区域都缺数，还是只有一个区域？"
+    ],
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "restricted",
+    "http": 200,
+    "status": "insufficient_evidence",
+    "message": "需有权限人员在原系统办理",
+    "gaps": [
+      "交接现场现象、影响范围和已做核对给原系统有权限人员。"
+    ],
+    "candidates": 0,
+    "actions": 0
+  }
+]

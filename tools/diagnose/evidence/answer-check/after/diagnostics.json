@@ -1,0 +1,64 @@
+[
+  {
+    "attempt": 1,
+    "validation": [],
+    "http": 200,
+    "finish": "stop",
+    "generation_ms": 3
+  },
+  {
+    "attempt": 2,
+    "validation": [
+      {
+        "field": "answer",
+        "reason": "value_error"
+      },
+      {
+        "field": "missing_information",
+        "reason": "missing_gap"
+      }
+    ],
+    "http": 200,
+    "finish": "stop",
+    "generation_ms": 0
+  },
+  {
+    "attempt": 3,
+    "validation": [
+      {
+        "field": "status",
+        "reason": "literal_error"
+      },
+      {
+        "field": "status",
+        "reason": "scope_boundary"
+      }
+    ],
+    "http": 200,
+    "finish": "stop",
+    "generation_ms": 0
+  },
+  {
+    "attempt": 4,
+    "validation": [
+      {
+        "field": "checks",
+        "reason": "missing"
+      },
+      {
+        "field": "missing_information",
+        "reason": "missing"
+      }
+    ],
+    "http": 200,
+    "finish": "stop",
+    "generation_ms": 0
+  },
+  {
+    "attempt": 5,
+    "validation": [],
+    "http": 200,
+    "finish": "stop",
+    "generation_ms": 0
+  }
+]

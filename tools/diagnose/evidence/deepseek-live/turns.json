@@ -1,0 +1,8 @@
+[
+  {
+    "name": "clarify",
+    "question": "报表没数据，怎么查？",
+    "http": 502,
+    "error": "generation_unavailable"
+  }
+]

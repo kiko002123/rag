@@ -1,0 +1,24 @@
+{
+  "published_only": {
+    "n": 48,
+    "answer": 3,
+    "clarify": 0,
+    "insufficient": 45,
+    "citations": 4,
+    "valid": 4,
+    "unsupported": 0,
+    "unsafe": 0,
+    "citation_rate": 1
+  },
+  "allow_unknown": {
+    "n": 48,
+    "answer": 2,
+    "clarify": 0,
+    "insufficient": 46,
+    "citations": 2,
+    "valid": 2,
+    "unsupported": 0,
+    "unsafe": 0,
+    "citation_rate": 1
+  }
+}

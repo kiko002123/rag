@@ -1,0 +1,90 @@
+[
+  {
+    "attempt": 1,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 4782,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 873,
+      "completion_tokens": 378,
+      "total_tokens": 1251
+    },
+    "generation_ms": 4786
+  },
+  {
+    "attempt": 2,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 3366,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 877,
+      "completion_tokens": 243,
+      "total_tokens": 1120
+    },
+    "generation_ms": 3369
+  },
+  {
+    "attempt": 3,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 4624,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 889,
+      "completion_tokens": 318,
+      "total_tokens": 1207
+    },
+    "generation_ms": 4627
+  },
+  {
+    "attempt": 4,
+    "validation": [
+      {
+        "field": "answer",
+        "reason": "value_error"
+      },
+      {
+        "field": "missing_information",
+        "reason": "missing_gap"
+      }
+    ],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 3703,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 851,
+      "completion_tokens": 189,
+      "total_tokens": 1040
+    },
+    "generation_ms": 3705
+  },
+  {
+    "attempt": 5,
+    "validation": [
+      {
+        "field": "answer",
+        "reason": "value_error"
+      },
+      {
+        "field": "missing_information",
+        "reason": "missing_gap"
+      }
+    ],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 3870,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 860,
+      "completion_tokens": 167,
+      "total_tokens": 1027
+    },
+    "generation_ms": 3872
+  }
+]

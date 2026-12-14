@@ -1,0 +1,65 @@
+{
+  "synthetic_local_rerun": {
+    "with_history": {
+      "step_rank": 5,
+      "first_5": [
+        [
+          "SY-01",
+          "问题描述"
+        ],
+        [
+          "SY-01",
+          "处理步骤"
+        ],
+        [
+          "SY-02",
+          "问题描述"
+        ],
+        [
+          "SY-03",
+          "处理步骤"
+        ],
+        [
+          "SY-02",
+          "处理步骤"
+        ]
+      ]
+    },
+    "last_turn_only": {
+      "step_rank": 5,
+      "first_5": [
+        [
+          "SY-02",
+          "问题描述"
+        ],
+        [
+          "SY-01",
+          "问题描述"
+        ],
+        [
+          "SY-01",
+          "处理步骤"
+        ],
+        [
+          "SY-03",
+          "处理步骤"
+        ],
+        [
+          "SY-02",
+          "处理步骤"
+        ]
+      ]
+    }
+  },
+  "retrieval_top_k": 3,
+  "reproduced_candidate_lists": 4,
+  "remote_200": 5,
+  "page_200": 4,
+  "median_generation_ms": 4960,
+  "median_page_success_ms": 5077.0,
+  "usage": {
+    "prompt_tokens": 4350,
+    "completion_tokens": 1506,
+    "total_tokens": 5856
+  }
+}

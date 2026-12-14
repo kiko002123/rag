@@ -1,0 +1,92 @@
+[
+  {
+    "attempt": 1,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 3900,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 877,
+      "completion_tokens": 262,
+      "total_tokens": 1139
+    },
+    "generation_ms": 3904,
+    "signals": [],
+    "status": "answered",
+    "actions": 1,
+    "handoff": false
+  },
+  {
+    "attempt": 2,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 4628,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 877,
+      "completion_tokens": 391,
+      "total_tokens": 1268
+    },
+    "generation_ms": 4634,
+    "signals": [],
+    "status": "answered",
+    "actions": 1,
+    "handoff": false
+  },
+  {
+    "attempt": 3,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 7923,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 831,
+      "completion_tokens": 192,
+      "total_tokens": 1023
+    },
+    "generation_ms": 7927,
+    "signals": [],
+    "status": "answered",
+    "actions": 1,
+    "handoff": false
+  },
+  {
+    "attempt": 4,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 4126,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 877,
+      "completion_tokens": 282,
+      "total_tokens": 1159
+    },
+    "generation_ms": 4128,
+    "signals": [],
+    "status": "answered",
+    "actions": 1,
+    "handoff": false
+  },
+  {
+    "attempt": 5,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 6833,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 877,
+      "completion_tokens": 226,
+      "total_tokens": 1103
+    },
+    "generation_ms": 6836,
+    "signals": [],
+    "status": "answered",
+    "actions": 1,
+    "handoff": false
+  }
+]

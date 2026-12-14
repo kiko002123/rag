@@ -1,0 +1,126 @@
+[
+  {
+    "name": "clarify",
+    "question": "报表没数据，怎么查？",
+    "http": 200,
+    "page_ms": 5965,
+    "status": "clarify",
+    "message": "你提到报表没有数据，目前还无法判断该现象是否属于现有案例的适用范围。",
+    "missing": [
+      "这张报表是整张空白，还是仅部分字段缺数或数字对不上？具体是哪个报表？"
+    ],
+    "candidates": [
+      [
+        "SY-11",
+        "处理步骤"
+      ],
+      [
+        "SY-09",
+        "处理步骤"
+      ],
+      [
+        "SY-03",
+        "处理步骤"
+      ]
+    ],
+    "checks": [],
+    "opened": 0
+  },
+  {
+    "name": "followup",
+    "question": "星桥日报，昨天，整张空白",
+    "http": 200,
+    "page_ms": 5006,
+    "status": "answered",
+    "message": "星桥日报整张空白，已有适用整表空白的案例可先核对；数字对不上的案例不适用于此情况。",
+    "missing": [],
+    "candidates": [
+      [
+        "SY-01",
+        "问题描述"
+      ],
+      [
+        "SY-01",
+        "处理步骤"
+      ],
+      [
+        "SY-03",
+        "处理步骤"
+      ]
+    ],
+    "checks": [
+      {
+        "action": "查看星桥日报日历标记和汇总任务记录",
+        "sources": [
+          {
+            "rank": 2,
+            "id": "SY-01",
+            "section": "处理步骤",
+            "evidence": "仅适用于星桥日报整张空白。\n查看星桥日报日历标记和汇总任务记录。"
+          }
+        ]
+      }
+    ],
+    "opened": 1
+  },
+  {
+    "name": "correction",
+    "question": "说错了，星桥日报不是整张空白，只有西区少了几条记录。",
+    "http": 200,
+    "page_ms": 5148,
+    "status": "insufficient_evidence",
+    "message": "需有权限人员在原系统办理",
+    "missing": [
+      "请提供可核对的现场现象和相关记录。"
+    ],
+    "candidates": [
+      [
+        "SY-01",
+        "问题描述"
+      ],
+      [
+        "SY-01",
+        "处理步骤"
+      ],
+      [
+        "SY-02",
+        "问题描述"
+      ]
+    ],
+    "checks": [],
+    "opened": 0
+  },
+  {
+    "name": "missing",
+    "question": "星桥日报纸质归档怎么装订？",
+    "http": 200,
+    "page_ms": 3971,
+    "status": "insufficient_evidence",
+    "message": "现有来源只涉及星桥日报缺数或整张空白的报表问题，没有纸质归档装订的相关规范，无法据此给出装订方式。",
+    "missing": [
+      "星桥日报纸质归档的装订规范或操作指引（如装订方式、顺序、封面要求）"
+    ],
+    "candidates": [
+      [
+        "SY-02",
+        "问题描述"
+      ],
+      [
+        "SY-01",
+        "处理步骤"
+      ],
+      [
+        "SY-01",
+        "问题描述"
+      ]
+    ],
+    "checks": [],
+    "opened": 0
+  },
+  {
+    "name": "outside",
+    "question": "帮我写一首春天的诗。",
+    "http": 502,
+    "error": "generation_unavailable"
+  }
+]

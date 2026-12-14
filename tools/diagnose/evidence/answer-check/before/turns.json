@@ -1,0 +1,59 @@
+[
+  {
+    "name": "observation",
+    "http": 200,
+    "status": "insufficient_evidence",
+    "message": "需有权限人员在原系统办理",
+    "gaps": [
+      "请提供可核对的现场现象和相关记录。"
+    ],
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "gap",
+    "http": 502,
+    "status": "error",
+    "message": "回答暂时无法生成，可以先查看相关案例",
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "outside",
+    "http": 502,
+    "status": "error",
+    "message": "回答暂时无法生成，可以先查看相关案例",
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "invalid",
+    "http": 502,
+    "status": "error",
+    "message": "回答暂时无法生成，可以先查看相关案例",
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "retry",
+    "http": 200,
+    "status": "clarify",
+    "message": "先确认缺数范围。",
+    "gaps": [
+      "是所有区域都缺数，还是只有一个区域？"
+    ],
+    "candidates": 3,
+    "actions": 0
+  },
+  {
+    "name": "restricted",
+    "http": 200,
+    "status": "insufficient_evidence",
+    "message": "需有权限人员在原系统办理",
+    "gaps": [
+      "交接现场现象、影响范围和已做核对给原系统有权限人员。"
+    ],
+    "candidates": 0,
+    "actions": 0
+  }
+]
