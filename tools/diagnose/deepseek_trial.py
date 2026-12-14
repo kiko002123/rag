@@ -11,30 +11,16 @@ import sys
 from time import perf_counter
 
 from app.pilot_config import CONFIG
-from src.kb.answer_trace import InvalidGeneration, current_events, record
+from src.kb.answer_trace import current_events
+from src.kb.providers.deepseek import parse_content, request_body
 from src.kb.domain import ProviderUnavailable
 from tools.diagnose.llm import SESSION_LIMIT
+from tools.diagnose.dialogue import MeteredReplay, cache_path, local_target, POLICY
 
 HERE = Path(__file__).resolve().parent
 BASE_URL = CONFIG["deepseek_trial"]["approved_base_url"]
 REQUEST_LIMIT = min(SESSION_LIMIT, CONFIG["deepseek_trial"]["request_limit"])
-FORMAT = """
-仅输出一个 json 对象。所有字段都要填写，用中文和同事对话，避免把同一内容在说明与问题中重复。
-结构示例 {"status":"clarify","message":"一句简短的说明","checks":[],"missing_information":["一个能分清情况的问题？"]}
-核对动作格式 {"action":"取自证据的核对动作","source_ids":["原样复制的来源编号"]}。
-只有追问时才需要提出问题，明确的改口优先于早先表述。资料不相关时用 insufficient_evidence，不列无关动作。
-"""
 
-
-def request_body(messages, model):
-    (role, instructions), (user, question) = messages
-    if (role, user) != ("system", "human"):
-        raise ValueError("unexpected roles")
-    return {"model": model, "response_format": {"type": "json_object"},
-            "thinking": {"type": "disabled"}, "temperature": CONFIG["chat"]["temperature"],
-            "max_tokens": CONFIG["chat"]["max_tokens"],
-            "messages": [{"role": "system", "content": instructions + FORMAT},
-                         {"role": "user", "content": question}]}
 
 
 @contextmanager
@@ -110,18 +96,7 @@ class DeepSeekChat:
                     self.trial_error = "DeepSeek 请求失败，本轮已停止。请先查看终端提示。"
                 if result.get("http") != 200:
                     raise ProviderUnavailable("Incomplete response")
-                if result.get("finish") != "stop":
-                    record("response", "incomplete")
-                    raise InvalidGeneration("Incomplete generation")
-                try:
-                    parsed = json.loads(result["content"])
-                except (ValueError, KeyError, TypeError):
-                    record("response", "invalid_json")
-                    raise InvalidGeneration("Invalid JSON") from None
-                if not isinstance(parsed, dict):
-                    record("response", "invalid_object")
-                    raise InvalidGeneration("Invalid structure")
-                return parsed
+                return parse_content(result.get("content"), result.get("finish"))
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 row["error"] = type(exc).__name__
                 raise ProviderUnavailable("No usable model output") from None
@@ -130,26 +105,29 @@ class DeepSeekChat:
                 print(json.dumps({k: v for k, v in row.items() if k != "validation"}), flush=True)
 
 
-def trial(send, model, limit, evidence):
+def trial(send, model, limit, evidence, *, replay_only=False):
     from tools.diagnose.run import serve
     provider = DeepSeekChat(send, model, limit)
+    meter = MeteredReplay(provider, cache_path(), limit=limit, replay_only=replay_only)
 
     @asynccontextmanager
     async def chat_session():
-        yield provider
+        yield meter
 
     def inspect_page(url):
         return subprocess.run(["node", str(HERE / "deepseek_trial.cjs"), url, str(evidence), str(limit)],
                               timeout=280, check=False).returncode
 
     try:
+        mode = "只读录制，不外发" if replay_only else "相同输入用录制，新问题与前文会外发，只输入虚构信息"
         return serve(False, chat_session=chat_session,
-                     label=f"DeepSeek · {model} · {BASE_URL} · 合成知识库 · 问题与前文会外发，请只输入虚构信息",
+                     label=f"DeepSeek · {model} · 合成知识库 · {mode}",
                      inspect_page=inspect_page if evidence else None)
     finally:
         if evidence:
             (evidence / "requests.json").write_text(json.dumps(provider.records, indent=2) + "\n", encoding="utf-8")
-        print(f"本次尝试 {len(provider.records)} 次生成，试用服务已停止。", flush=True)
+        print(f"本次调用 {meter.count}，回放 {meter.hits}，本机剩余 {POLICY['budget_at_start'] - meter.used()} 次"
+              f"（含预留 {POLICY['reserve']} 次）。试用服务已停止。", flush=True)
 
 
 def main():
@@ -157,18 +135,24 @@ def main():
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--limit", type=int, choices=range(1, REQUEST_LIMIT + 1), default=REQUEST_LIMIT)
     parser.add_argument("--check-connection", action="store_true")
+    parser.add_argument("--replay-only", action="store_true")
+    parser.add_argument("--dialogue", action="store_true", help="explicit launch of the approved synthetic trial")
     args = parser.parse_args()
-    target = os.environ.get("DEEPSEEK_TRIAL_SSH") or input("测试机 SSH 地址（用户名@主机）：").strip()
+    if args.evidence:
+        args.evidence.mkdir(parents=True, exist_ok=False)
+    if args.replay_only:
+        return trial(None, CONFIG["chat"]["model"], args.limit, args.evidence, replay_only=True)
+    target = local_target()
     with connection(target, args.limit) as (send, model):
+        if model != CONFIG["chat"]["model"]:
+            raise ValueError("model mismatch")
         print(f"已核对测试机配置。中转平台 {BASE_URL}，模型 {model}。", flush=True)
         if args.check_connection:
             return 0
         print(f"最多 {args.limit} 次，可能计费。测试机向中转平台发送密钥用于鉴权、模拟问题与前文、系统提示、输出格式和合成证据。")
         print("请勿输入真实资料。Ctrl+C 退出。已发请求不可撤回。")
-        if not sys.stdin.isatty() or input("已取得本次联调授权才输入 YES，回车取消：").strip() != "YES":
+        if not args.dialogue and (not sys.stdin.isatty() or input("已取得本次联调授权才输入 YES，回车取消：").strip() != "YES"):
             return 2
-        if args.evidence:
-            args.evidence.mkdir(parents=True, exist_ok=False)
         return trial(send, model, args.limit, args.evidence)
 
 

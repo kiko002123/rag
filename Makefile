@@ -71,3 +71,7 @@ try-deepseek:
 .PHONY: try-validation
 try-validation:
 	@"$(TRIAL_PYTHON)" -B -X utf8 -m tools.diagnose.answer_check
+
+.PHONY: try-dialogue
+try-dialogue:
+	@"$(TRIAL_PYTHON)" -B -X utf8 -m tools.diagnose.deepseek_trial --dialogue $(if $(filter 1,$(REPLAY)),--replay-only)

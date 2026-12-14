@@ -151,7 +151,9 @@ def serve(browser, *, chat_session=None, label=None, inspect_page=None):
                     webbrowser.open(url)
                 try:
                     while thread.is_alive():
-                        thread.join(timeout=0.3)
+                        # Ctrl+C during Thread.join can mark a live worker as stopped
+                        # on Windows. Keep the socket alive until the final join.
+                        time.sleep(0.3)
                 except KeyboardInterrupt:
                     return 0
                 raise RuntimeError("preview_stopped")

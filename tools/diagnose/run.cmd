@@ -27,11 +27,13 @@ if /i "%~1"=="probes" goto probes
 if /i "%~1"=="try" goto trial
 if /i "%~1"=="llm" goto llm
 if /i "%~1"=="deepseek" goto deepseek
+if /i "%~1"=="dialogue" goto dialogue
+if /i "%~1"=="replay" goto replay
 if /i "%~1"=="llm-check" goto llmcheck
 if /i "%~1"=="answer-check" goto answercheck
 if /i "%~1"=="answer-demo" goto answerdemo
 if /i "%~1"=="browser" goto browser
-echo Usage: run.cmd sample ^| synthetic ^| owner ^| try ^| llm ^| deepseek ^| llm-check ^| answer-check ^| answer-demo ^| browser ^| probes
+echo Usage: run.cmd sample ^| synthetic ^| owner ^| try ^| llm ^| deepseek ^| dialogue ^| replay ^| llm-check ^| answer-check ^| answer-demo ^| browser ^| probes
 exit /b 2
 :missing
 echo {"diagnostic_failed":1,"stage":"startup","reason":"runtime_unavailable"}
@@ -65,6 +67,12 @@ exit /b %errorlevel%
 set "PATH=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin;%PATH%"
 set "NODE_PATH=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules;%NODE_PATH%"
 "%DIAG_PY%" -B -X utf8 -m tools.diagnose.trial_evidence
+exit /b %errorlevel%
+:dialogue
+"%DIAG_PY%" -B -X utf8 -m tools.diagnose.deepseek_trial --dialogue
+exit /b %errorlevel%
+:replay
+"%DIAG_PY%" -B -X utf8 -m tools.diagnose.deepseek_trial --replay-only
 exit /b %errorlevel%
 :deepseek
 "%DIAG_PY%" -B -X utf8 -m tools.diagnose.deepseek_trial
