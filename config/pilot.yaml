@@ -13,6 +13,9 @@ embedding:
   check_context_length: false
   encoding_format: float
   max_retries: 0
+deepseek_trial:
+  approved_base_url: https://api.aihubs.vip/v1
+  request_limit: 5
 chat:
   model: qwen4-max
   use_responses_api: false

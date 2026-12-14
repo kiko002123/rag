@@ -58,3 +58,16 @@ demo-report:
 
 try-p2b:
 	@"$(PYTHON)" -m webbrowser -t http://127.0.0.1:18086/
+
+.PHONY: try-llm
+TRIAL_PYTHON = $(if $(wildcard tools/diagnose/.runtime/python.exe),tools/diagnose/.runtime/python.exe,$(PYTHON))
+try-llm:
+	@"$(TRIAL_PYTHON)" -B -X utf8 -m tools.diagnose.run llm
+
+.PHONY: try-deepseek
+try-deepseek:
+	@"$(TRIAL_PYTHON)" -B -X utf8 -m tools.diagnose.deepseek_trial
+
+.PHONY: try-validation
+try-validation:
+	@"$(TRIAL_PYTHON)" -B -X utf8 -m tools.diagnose.answer_check
