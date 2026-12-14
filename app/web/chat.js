@@ -16,6 +16,8 @@ const statusLabels = {
 };
 
 let history = [];
+// Presentation history stays in this tab. Showing a step does not mean the user completed it.
+const presented = new Set();
 let selectedSource = null;
 let currentTurn = null;
 let activeRequest = null;
@@ -155,16 +157,30 @@ function feedback(answerId) {
 }
 
 function renderAnswer(turn, answer) {
+  if (turn.payload.selected_source_id && answer.candidates[0]?.chunk_id !== turn.payload.selected_source_id) {
+    selectedSource = null;
+  }
+  const candidates = new Map(answer.candidates.map((item) => [item.chunk_id, item]));
+  const fresh = answer.checks.filter(check => {
+    const action = check.action.normalize("NFKC").replace(/\s+/g, "")
+      .replace(/^(?:请|再|先|继续)*(?:查看|检查|核对|比对)(?:一下)?/, "").replace(/[。.!！]+$/, "");
+    const cases = new Set(check.source_ids.map(id => candidates.get(id)?.case_id || id));
+    const key = JSON.stringify([[...cases].sort(), action]);
+    if (presented.has(key)) return false;
+    presented.add(key);
+    return true;
+  });
+  const repeated = answer.checks.length && !fresh.length;
   const response = turn.response;
   response.replaceChildren(
     element("p", statusLabels[answer.status], "reply-status"),
-    element("p", answer.message),
+    element("p", repeated && !answer.message.includes("需有权限人员")
+      ? "这些步骤上面已列过。请补充核对结果，我再帮你找下一步。" : answer.message),
   );
   response.dataset.status = answer.status;
-  const candidates = new Map(answer.candidates.map((item) => [item.chunk_id, item]));
-  if (answer.checks.length) {
+  if (fresh.length) {
     const list = element("ol");
-    for (const check of answer.checks) {
+    for (const check of fresh) {
       const item = element("li", check.action);
       const citations = element("div", "", "actions");
       for (const id of new Set(check.source_ids)) {
@@ -248,6 +264,7 @@ document.querySelector("#reset").addEventListener("click", () => {
   activeRequest = null;
   currentTurn = null;
   history = [];
+  presented.clear();
   selectedSource = null;
   thread.replaceChildren();
   empty.hidden = false;

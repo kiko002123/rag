@@ -39,6 +39,7 @@ async function main() {
       await page.screenshot({path:path.join(target, width + "-config.png"), fullPage:true});
     }
     await config.locator("summary").click();
+    let previousAnswer;
     for (const [name, question, reset] of cases) {
       if (reset) await page.click("#reset");
       await page.fill("#question", question);
@@ -47,6 +48,7 @@ async function main() {
       await page.click("#send");
       const response = await posted;
       const result = await response.json();
+      if (name === "correction") previousAnswer = result;
       const row = {name, question, http: response.status()};
       rows.push(row);
       if (row.http !== 200) {
@@ -95,6 +97,22 @@ async function main() {
       }
     }
     assert.equal(rows.length, cases.length);
+    if (process.env.KB_VERIFY_REPEAT === "1") {
+      // No new model request. Feed a prior synthetic reply to the browser twice.
+      assert.ok(previousAnswer?.checks.length);
+      await page.route("**/ask", route => route.fulfill({json: previousAnswer}));
+      const repeat = async (reset) => {
+        if (reset) await page.click("#reset");
+        await page.fill("#question", reset ? cases[2][1] : "继续");
+        await page.click("#send");
+        const turn = page.locator(".turn").last();
+        await turn.locator('[data-status="answered"]').waitFor();
+        return turn.locator("ol li").count();
+      };
+      const counts = [await repeat(true), await repeat(false), await repeat(true)];
+      assert.deepEqual(counts, [previousAnswer.checks.length, 0, previousAnswer.checks.length]);
+      console.log("shown / repeated / new dialogue", counts.join("/"));
+    }
   } finally {
     save();
     await browser.close();
