@@ -7,7 +7,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.kb.domain import RankedChunk
-from src.kb.retrieval import QueryScope, Terms, index_terms
+from src.kb.retrieval import QueryScope, Terms, index_terms, step_map
 
 
 TERMS_SCHEMA = (
@@ -104,6 +104,21 @@ class PgHybridIndex:
         return [RankedChunk(str(row["langchain_id"]), row["content"],
                             {**row["langchain_metadata"], "source_file": row["source_file"]}, row["distance"])
                 for row in rows]
+
+    async def related_steps(self, anchors: list[RankedChunk], scope: QueryScope) -> list[RankedChunk]:
+        # Only current managed revisions can supply an out-of-recall companion.
+        docs = {row.metadata["kb_document_id"] for row in anchors if row.metadata.get("kb_document_id")}
+        if not docs:
+            return []
+        condition, params = filters(scope)
+        query = text(f"""SELECT {FIELDS}, NULL AS distance
+            {ACTIVE_JOIN} WHERE {condition}
+              AND chunk.langchain_metadata->>'kb_document_id' IN :docs
+              AND chunk.langchain_metadata->>'section_kind' = 'steps'
+            ORDER BY CAST(chunk.langchain_metadata->>'block_start' AS integer), chunk.langchain_id
+            """).bindparams(bindparam("docs", expanding=True))
+        rows = await self.search(query, {**params, "docs": sorted(docs)})
+        return list(step_map(anchors, rows).values())
 
     async def parents(self, chunks: list[RankedChunk]) -> dict[str, str]:
         ids = [UUID(chunk.id) for chunk in chunks if chunk.id and chunk.metadata.get("parent_id")]

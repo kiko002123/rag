@@ -2,6 +2,7 @@ candidate_limit: 20
 result_limit: 5
 rrf_k: 60
 per_case: 2
+case_backfill: steps
 parent_context_chars: 2400
 parent_context: true
 strict_project: false

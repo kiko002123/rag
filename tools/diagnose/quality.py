@@ -143,12 +143,22 @@ async def measure(index, bare, provider, question, item=None, rival=None):
         return report
     query = question
     vector = provider.vector(query)
-    hits = (await state.retrieval.search(query, vector)).chunks
-    if [str(c.chunk_id) for c in answer.candidates] != [h.id for h in hits[:api.RETRIEVAL["top_k"]]]:
+    limit = api.RETRIEVAL["top_k"]
+    async def top_five(retriever):
+        # Trace the exact answer budget before adding unused diagnostic ranks.
+        shown = (await retriever.search(query, vector, limit=limit)).chunks
+        if len(shown) >= 5:
+            return shown, shown[:5]
+        ids = {h.id for h in shown}
+        tail = (await retriever.search(query, vector)).chunks
+        return shown, (shown + [h for h in tail if h.id not in ids])[:5]
+
+    shown, hits = await top_five(state.retrieval)
+    if [str(c.chunk_id) for c in answer.candidates] != [h.id for h in shown]:
         raise ValueError("diagnostic_retrieval_mismatch")
     raw = index.ranking(vector)
     plain = HybridRetriever(bare, state.retrieval.config, state.retrieval.profile, state.retrieval.model)
-    without_header = (await plain.search(query, vector)).chunks
+    _, without_header = await top_five(plain)
     cited = {str(k) for check in answer.checks for k in check.source_ids}
     position = rank(hits, item.gold)
     direct_rank = rank(raw, item.gold)

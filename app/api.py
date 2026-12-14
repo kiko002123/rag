@@ -25,7 +25,7 @@ from app.settings import Settings
 from app.store import CaseStore, InvalidEmbedding
 from src.kb.answer_guard import entity_source, privileged, separate_observation, trial_privileged
 from src.kb.answer_trace import InvalidGeneration, record, record_schema, trace_answer
-from src.kb.domain import ProviderUnavailable
+from src.kb.domain import ProviderUnavailable, RankedChunk
 from src.kb.enrich import IMAGE_REVIEW_NOTICE, PRIVILEGED, PRIVILEGED_REPLY
 from src.kb.parsing.redaction import Redaction
 from src.kb.postgres_sync import database_url, ensure_managed_schema
@@ -90,6 +90,7 @@ class Feedback(BaseModel):
 
 
 class Source(BaseModel):
+    _metadata: dict = PrivateAttr(default_factory=dict)
     _needs_privilege: bool = PrivateAttr(default=False)
     chunk_id: UUID
     source_file: str
@@ -103,6 +104,7 @@ class Source(BaseModel):
     @classmethod
     def from_chunk(cls, metadata: dict, **fields) -> Self:
         source = cls(**metadata, **fields)
+        source._metadata = metadata
         source._needs_privilege = metadata.get("action_risk") == "needs_privilege"
         return source
 
@@ -251,7 +253,7 @@ async def health():
     return {"status": "ok"}
 
 
-async def find_candidates(request: Request, question: str):
+async def find_candidates(request: Request, question: str, chosen: Source | None = None):
     cases: CaseStore = request.app.state.cases
     try:
         vector = await cases.embeddings.aembed_query(question)
@@ -264,7 +266,11 @@ async def find_candidates(request: Request, question: str):
         retrieval = getattr(request.app.state, "retrieval", None)
         search = None
         if retrieval is not None:
-            search = await retrieval.search(question, vector, limit=RETRIEVAL["top_k"])
+            options = {}
+            if chosen and chosen._metadata:
+                meta = dict(chosen._metadata, source_file=chosen.source_file)
+                options["chosen"] = RankedChunk(str(chosen.chunk_id), chosen.text, meta, None)
+            search = await retrieval.search(question, vector, limit=RETRIEVAL["top_k"], **options)
             results = search.chunks
         else:
             results = await request.app.state.vectors.search_by_vector(
@@ -471,7 +477,7 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
         if retrieval is None:
             candidates, search = await retrieve_candidates(request, query), None
         else:
-            candidates, search = await find_candidates(request, query)
+            candidates, search = await find_candidates(request, query, source)
     finally:
         if metrics is not None:
             metrics.retrieval_ms = elapsed_ms(started)
@@ -486,7 +492,7 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
         source.chunk_id != candidate.chunk_id for candidate in candidates
     ):
         source = None
-    if source is not None:
+    if source is not None and (not candidates or candidates[0].chunk_id != source.chunk_id):
         selected = next((item for item in candidates if item.chunk_id == source.chunk_id), None)
         if selected is None:
             selected = Candidate(**source.model_dump(), cosine_distance=None)

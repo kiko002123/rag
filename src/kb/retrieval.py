@@ -34,7 +34,8 @@ class RetrievalConfig(BaseModel):
     candidate_limit: int = Field(ge=1, le=100)
     result_limit: int = Field(ge=1, le=20)
     rrf_k: int = Field(ge=1, le=120)
-    per_case: int = Field(ge=1, le=5)
+    per_case: int = Field(ge=1, le=2)
+    case_backfill: Literal["off", "steps"] = "off"
     parent_context_chars: int = Field(ge=100, le=4000)
     parent_context: bool
     strict_project: bool
@@ -114,10 +115,31 @@ def analyze_query(query: str) -> QueryScope:
                       project=slots.get("项目"))
 
 
+def case_key(hit: RankedChunk) -> tuple:
+    meta = hit.metadata
+    return (meta.get("kb_source_id"), meta.get("kb_document_id") or hit.id,
+            meta.get("source_version"), meta.get("case_id"))
+
+
+def section_key(hit: RankedChunk) -> tuple:
+    # Identically named cases and distinct subscenarios must never share an action.
+    return (*case_key(hit), str(hit.metadata.get("section", "")).rpartition(" / ")[0])
+
+
+def step_map(anchors: list[RankedChunk], steps: list[RankedChunk]) -> dict:
+    wanted = {section_key(row) for row in anchors if row.metadata.get("kb_document_id")}
+    result = {}
+    for row in steps:
+        if row.metadata.get("section_kind") == "steps" and section_key(row) in wanted:
+            result.setdefault(section_key(row), row)
+    return result
+
+
 class CandidateIndex(Protocol):
     async def vector(self, vector: list[float], scope: QueryScope, limit: int) -> list[RankedChunk]: ...
     async def keyword(self, terms: Terms, scope: QueryScope, limit: int) -> list[RankedChunk]: ...
     async def parents(self, chunks: list[RankedChunk]) -> dict[str, str]: ...
+    async def related_steps(self, anchors: list[RankedChunk], scope: QueryScope) -> list[RankedChunk]: ...
     async def source(self, chunk_id: UUID, model: str): ...
 
 
@@ -154,7 +176,8 @@ class HybridRetriever:
         self.model = model
         self.reranker = reranker
 
-    async def search(self, question: str, embedding: list[float], *, limit: int | None = None) -> SearchResult:
+    async def search(self, question: str, embedding: list[float], *, limit: int | None = None,
+                     chosen: RankedChunk | None = None) -> SearchResult:
         if limit is not None and limit < 1:
             raise ValueError("Retrieval limit must be positive")
         scope = analyze_query(question) if self.profile == "filtered" else QueryScope()
@@ -164,28 +187,61 @@ class HybridRetriever:
         relaxed = ()
         if not (vector or keyword) and (scope.system or scope.doc_type):
             relaxed = tuple(name for name in ("system", "doc_type") if getattr(scope, name))
-            vector, keyword = await self.recall(embedding, terms, replace(scope, system=None, doc_type=None))
+            scope = replace(scope, system=None, doc_type=None)
+            vector, keyword = await self.recall(embedding, terms, scope)
         ranked = fuse(vector, keyword, self.config.rrf_k, prefer_keyword=bool(terms.exact))
         count = self.config.result_limit if limit is None else min(limit, self.config.result_limit)
         ranked, rerank_scores = await self.rerank(question, ranked[:self.config.candidate_limit])
         if scope.project and not scope.strict_project:
             ranked = [hit for _, hit in sorted(enumerate(ranked), key=lambda entry: (
                 entry[0] - (1.1 if entry[1].metadata.get("project_key") == scope.project else 0), entry[0]))]
-        counts: Counter = Counter()
-        selected = []
-        for hit in ranked:
-            case = hit.metadata.get("kb_document_id") or hit.metadata.get("case_id") or hit.id
-            if counts[case] < self.config.per_case:
-                counts[case] += 1
-                selected.append(hit)
-            if len(selected) == count:
-                break
+        if self.config.case_backfill == "steps" and self.profile != "vector":
+            if chosen and not relaxed:
+                restricted = scope.system or scope.doc_type or (scope.project and scope.strict_project)
+                if not restricted or any(hit.id == chosen.id for hit in ranked):
+                    ranked = [chosen, *(hit for hit in ranked if hit.id != chosen.id)]
+            selected = await self.by_case(ranked, count, scope)
+        else:
+            counts: Counter = Counter()
+            selected = []
+            for hit in ranked:
+                case = hit.metadata.get("kb_document_id") or hit.metadata.get("case_id") or hit.id
+                if counts[case] < self.config.per_case:
+                    counts[case] += 1
+                    selected.append(hit)
+                if len(selected) == count:
+                    break
         parents = {} if not self.config.parent_context else {
             id: body[:self.config.parent_context_chars] for id, body in (await self.index.parents(selected)).items()
         }
         distances = {hit.id: hit.distance for hit in vector if hit.id is not None and hit.distance is not None}
         return SearchResult(selected, parents, relaxed, tuple(hit.id for hit in vector), distances,
                             tuple(hit.id for hit in keyword), rerank_scores)
+
+    async def by_case(self, ranked: list[RankedChunk], count: int, scope: QueryScope):
+        # Keep the winning rank of each case. Never infer a link by title.
+        heads = {}
+        for hit in ranked:
+            heads.setdefault(case_key(hit), hit)
+            if len(heads) == count:
+                break
+        if self.config.per_case == 1:
+            return list(heads.values())
+        symptoms = [hit for hit in heads.values() if hit.metadata.get("section_kind") == "symptom"
+                    and hit.metadata.get("kb_document_id")]
+        steps = step_map(symptoms, ranked)
+        missing = [hit for hit in symptoms if section_key(hit) not in steps]
+        if missing:
+            steps.update(step_map(missing, await self.index.related_steps(missing, scope)))
+        selected = []
+        for head in heads.values():
+            selected.append(head)
+            if step := steps.get(section_key(head)):
+                selected.append(step)
+        # Membership is by case. Keep the fusion order for all independently
+        # recalled chunks so a companion does not outrank a stronger action.
+        positions = {hit.id: n for n, hit in enumerate(ranked)}
+        return sorted(selected, key=lambda hit: positions.get(hit.id, len(ranked)))
 
     async def recall(self, embedding, terms: Terms, scope: QueryScope):
         size = self.config.candidate_limit

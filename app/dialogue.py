@@ -42,16 +42,19 @@ def effective(state=None):
             "result_limit": ask if legacy else cfg.result_limit,
             "answer_limit": ask if legacy else min(ask, cfg.result_limit, cfg.candidate_limit),
             "per_case": None if legacy else cfg.per_case,
+            "case_backfill": cfg.case_backfill if profile != "vector" else "off",
             "parent_context": not legacy and cfg.parent_context,
             "rerank": profile in {"filtered", "rerank"} and rerank}
 
 
 def inspector(state):
     info = effective(state)
+    unit = " 个案例" if info["case_backfill"] == "steps" else " 条"
     return ('<details id="retrieval-settings">'
             '<summary>检索配置 · ' + escape(info["profile"]) + ' · 最多 '
-            + str(info["answer_limit"]) + ' 条</summary>'
+            + str(info["answer_limit"]) + unit + '</summary>'
             + f'索引 {escape(info["storage"])} · 每路召回上限 {info["candidate_limit"]} · '
               f'融合返回上限 {info["result_limit"]} · 每案例上限 {info["per_case"]} · '
+              f'步骤回填 {"开" if info["case_backfill"] == "steps" else "关"} · '
               f'父块 {"开" if info["parent_context"] else "关"} · 重排 {"开" if info["rerank"] else "关"}'
             + '</details>')

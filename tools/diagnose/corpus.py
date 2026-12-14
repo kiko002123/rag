@@ -15,7 +15,7 @@ from src.kb.domain import RankedChunk
 from src.kb.enrich import load_processing
 from src.kb.providers.local_preview import LocalPreview, MODEL
 from app.dialogue import install, profile_from_env
-from src.kb.retrieval import index_terms
+from src.kb.retrieval import index_terms, step_map
 from src.kb.sync import prepare_source
 
 
@@ -147,6 +147,12 @@ class MemoryIndex:
             if count and self.matches(self.rows[key], scope):
                 ranked.append((-len(exact.intersection(stored.exact)), -count, key))
         return [self.rows[key] for _, _, key in sorted(ranked)[:limit]]
+
+    async def related_steps(self, anchors, scope):
+        eligible = [hit for hit in self.rows.values() if self.matches(hit, scope)
+                    and hit.metadata.get("section_kind") == "steps"]
+        eligible.sort(key=lambda hit: (hit.metadata["block_start"], hit.id))
+        return list(step_map(anchors, eligible).values())
 
     async def parents(self, chunks):
         return {hit.id: self.parent_text[hit.id] for hit in chunks}
