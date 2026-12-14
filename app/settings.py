@@ -70,7 +70,8 @@ class Settings(IndexSettings):
     chat_base_url: HttpUrl
     chat_api_key: SecretStr = Field(min_length=1)
     chat_model: str = CONFIG["chat"]["model"]
-    retrieval_profile: Profile = "hybrid"
+    retrieval_profile: Profile = CONFIG["retrieval"]["profile"]
+    dialogue_cloud_approved: bool = False
     rerank_url: HttpUrl | None = None
     rerank_api_key: SecretStr | None = None
     rerank_model: str = Field(default=CONFIG["rerank"]["model"], min_length=1)
@@ -79,6 +80,9 @@ class Settings(IndexSettings):
     telemetry_redaction_file: Path | None = None
 
     def chat(self, schema: type[BaseModel]) -> GenerationProvider:
+        if self.chat_model.startswith("deepseek-"):
+            from src.kb.providers.deepseek import DeepSeekProvider
+            return DeepSeekProvider(self)
         return build_chat(schema, model=self.chat_model, base_url=str(self.chat_base_url),
                           api_key=self.chat_api_key, timeout=self.timeout_seconds)
 

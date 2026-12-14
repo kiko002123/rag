@@ -16,8 +16,12 @@ embedding:
 deepseek_trial:
   approved_base_url: https://api.aihubs.vip/v1
   request_limit: 5
+  round_limit: 20
+  budget_at_start: 74
+  reserve: 20
 chat:
-  model: qwen4-max
+  model: deepseek-v4.1-flash-1017
+  legacy_bailian_model: qwen4-max
   use_responses_api: false
   temperature: 0
   max_tokens: 1200
@@ -30,6 +34,7 @@ api:
   question_max_chars: 1000
   context_max_messages: 5
 retrieval:
+  profile: hybrid
   top_k: 3
   context_max_chars: 300
   context_head_messages: 1

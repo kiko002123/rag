@@ -189,7 +189,7 @@ class TrialConnection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), llm.SESSION_LIMIT)
         url, payload = calls[0]
         self.assertEqual(url, llm.BASE_URL + "/chat/completions")
-        self.assertEqual(payload["model"], api.CONFIG["chat"]["model"])
+        self.assertEqual(payload["model"], api.CONFIG["chat"]["legacy_bailian_model"])
         self.assertEqual(payload["response_format"]["type"], "json_schema")
         self.assertIs(payload["response_format"]["json_schema"]["strict"], True)
         self.assertFalse(payload["enable_thinking"])

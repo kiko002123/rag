@@ -19,7 +19,7 @@ class ProviderAdapterTests(unittest.IsolatedAsyncioTestCase):
             postgres_password="synthetic",
             chat_base_url="http://synthetic.invalid/chat",
             chat_api_key="synthetic",
-            chat_model=CONFIG["chat"]["model"],
+            chat_model=CONFIG["chat"]["legacy_bailian_model"],
             embedding_base_url="http://synthetic.invalid/embedding",
             embedding_api_key="synthetic",
             embedding_model=CONFIG["embedding"]["model"],

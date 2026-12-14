@@ -13,7 +13,7 @@ services:
     ports:
       - "127.0.0.1:${RAG_HTTP_PORT:-18080}:8000"
     environment:
-      RAG_CHAT_MODEL: ${RAG_CHAT_MODEL:-qwen4-max}
+      RAG_CHAT_MODEL: ${RAG_CHAT_MODEL:-deepseek-v4.1-flash-1017}
       RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-text-embedding-v4}
       RAG_EMBEDDING_DIMENSIONS: ${RAG_EMBEDDING_DIMENSIONS:-512}
       RAG_TIMEOUT_SECONDS: ${RAG_TIMEOUT_SECONDS:-30}

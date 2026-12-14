@@ -72,7 +72,7 @@ async def generation(url, key, *, transport=None):
     with httpx.Client(trust_env=False, event_hooks={"request": [reject_sync]}) as unused_sync_client:
         async with httpx.AsyncClient(transport=transport, trust_env=False, follow_redirects=False, timeout=timeout,
                                      event_hooks={"request": [enforce]}) as client:
-            provider = build_chat(api.Answer, model=api.CONFIG["chat"]["model"], base_url=url, api_key=key,
+            provider = build_chat(api.Answer, model=api.CONFIG["chat"]["legacy_bailian_model"], base_url=url, api_key=key,
                                   timeout=timeout, http_async_client=client, http_client=unused_sync_client,
                                   http_socket_options=())
             yield TrialChat(provider)
@@ -87,7 +87,7 @@ def launch(serve):
     except ValueError:
         print("试用未启动。仅支持百炼北京地域的 OpenAI 兼容地址，请核对 RAG_CHAT_BASE_URL。")
         return 2
-    model = CONFIG["chat"]["model"]
+    model = CONFIG["chat"]["legacy_bailian_model"]
     print(f"合成知识库 · 百炼北京 {model} · 每次启动最多 {SESSION_LIMIT} 次请求，按量计费。")
     print("本地完成检索。发送系统提示、输出格式、你输入的模拟问题与前文、所选编号及合成证据和父段落。")
     print("请勿输入任何真实业务资料。按 Ctrl+C 退出，已发出的请求无法撤回。")
