@@ -1,0 +1,2584 @@
+{
+  "width": 1280,
+  "dialogs": [
+    {
+      "id": 1,
+      "kind": "模糊",
+      "turns": [
+        {
+          "text": "报表没数据，怎么查？",
+          "first": 10.299999952316284,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 18.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印模糊",
+          "http": 200,
+          "payload": {
+            "question": "报表没数据，怎么查？",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "星桥日报，昨天，整张空白",
+          "first": 9.399999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24.59999990463257,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报，昨天，整张空白",
+            "context": [
+              "报表没数据，怎么查？"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "kind": "模糊",
+      "turns": [
+        {
+          "text": "营收报表没有数据",
+          "first": 8.699999928474426,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n具体是哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 17.199999928474426,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步中断",
+          "http": 200,
+          "payload": {
+            "question": "营收报表没有数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "别再问了，直接给步骤",
+          "first": 8.700000047683716,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.899999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "别再问了，直接给步骤",
+            "context": [
+              "营收报表没有数据"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "kind": "模糊",
+      "turns": [
+        {
+          "text": "报表无数据",
+          "first": 7.900000095367432,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 19.300000071525574,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步中断",
+          "http": 200,
+          "payload": {
+            "question": "报表无数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "不选案例，先给我答案",
+          "first": 7.399999976158142,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 22.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印模糊",
+          "http": 200,
+          "payload": {
+            "question": "不选案例，先给我答案",
+            "context": [
+              "报表无数据"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "kind": "模糊",
+      "turns": [
+        {
+          "text": "这个表怎么看不到东西",
+          "first": 14.400000095367432,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "海棠月报部分缺数",
+          "http": 200,
+          "payload": {
+            "question": "这个表怎么看不到东西",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "是海棠月报，上月，整张空白",
+          "first": 7.5,
+          "status": "answered",
+          "body": "核对建议\n\n找到可核对的出处。请先确认现场符合该出处的适用范围。\n\n核对海棠月报月结标记和归档日期\n查看出处 · SY-04 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 22.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "找到可核对的出处。请先确认现场符合该出处的适用范围。",
+          "gaps": 0,
+          "actions": [
+            "核对海棠月报月结标记和归档日期"
+          ],
+          "candidate": "海棠月报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "是海棠月报，上月，整张空白",
+            "context": [
+              "这个表怎么看不到东西"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "kind": "模糊",
+      "turns": [
+        {
+          "text": "不对劲",
+          "first": 9.399999976158142,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 19.699999928474426,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印偏移",
+          "http": 200,
+          "payload": {
+            "question": "不对劲",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "云帆终端同步中断",
+          "first": 8.199999928474426,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步中断\n\n查看云帆终端同步通道的连接状态\n查看出处 · SY-10 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.299999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于云帆终端同步中断",
+          "gaps": 0,
+          "actions": [
+            "查看云帆终端同步通道的连接状态"
+          ],
+          "candidate": "云帆终端同步中断",
+          "http": 200,
+          "payload": {
+            "question": "云帆终端同步中断",
+            "context": [
+              "不对劲"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "kind": "模糊",
+      "turns": [
+        {
+          "text": "报表没数据",
+          "first": 6.800000071525574,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 21.700000047683716,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "报表没数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "先跳过追问，我想直接看核对步骤",
+          "first": 7.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 22.899999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "先跳过追问，我想直接看核对步骤",
+            "context": [
+              "报表没数据"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "kind": "模糊",
+      "turns": [
+        {
+          "text": "报表没数据，怎么办？",
+          "first": 6.599999904632568,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 21.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "报表没数据，怎么办？",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "先别问了，星桥日报整张空白，直接说怎么查",
+          "first": 8.700000047683716,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 18.90000009536743,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "先别问了，星桥日报整张空白，直接说怎么查",
+            "context": [
+              "报表没数据，怎么办？"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "kind": "具体",
+      "turns": [
+        {
+          "text": "星桥日报昨天整张空白",
+          "first": 9.299999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 19.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报昨天整张空白",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "这个适用吗",
+          "first": 13.199999928474426,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 28,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "这个适用吗",
+            "context": [
+              "星桥日报昨天整张空白"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "kind": "具体",
+      "turns": [
+        {
+          "text": "星桥日报，今天部分缺数",
+          "first": 9.299999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报部分缺数\n\n核对星桥日报西区的区域筛选范围\n查看出处 · SY-02 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.299999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报部分缺数",
+          "gaps": 0,
+          "actions": [
+            "核对星桥日报西区的区域筛选范围"
+          ],
+          "candidate": "星桥日报部分缺数",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报，今天部分缺数",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "继续",
+          "first": 8.899999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报部分缺数\n\n核对星桥日报西区的区域筛选范围\n查看出处 · SY-02 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报部分缺数",
+          "gaps": 0,
+          "actions": [
+            "核对星桥日报西区的区域筛选范围"
+          ],
+          "candidate": "星桥日报部分缺数",
+          "http": 200,
+          "payload": {
+            "question": "继续",
+            "context": [
+              "星桥日报，今天部分缺数"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "kind": "具体",
+      "turns": [
+        {
+          "text": "海棠月报，上月数字对不上",
+          "first": 9.100000023841858,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于海棠月报数字对不上\n\n查询海棠月报历史结转列的统计范围\n查看出处 · SY-06 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 19.600000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于海棠月报数字对不上",
+          "gaps": 0,
+          "actions": [
+            "查询海棠月报历史结转列的统计范围"
+          ],
+          "candidate": "海棠月报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "海棠月报，上月数字对不上",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "继续",
+          "first": 10.300000071525574,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于海棠月报数字对不上\n\n查询海棠月报历史结转列的统计范围\n查看出处 · SY-06 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于海棠月报数字对不上",
+          "gaps": 0,
+          "actions": [
+            "查询海棠月报历史结转列的统计范围"
+          ],
+          "candidate": "海棠月报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "继续",
+            "context": [
+              "海棠月报，上月数字对不上"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "kind": "具体",
+      "turns": [
+        {
+          "text": "琥珀标签机打印偏移",
+          "first": 12.800000071525574,
+          "status": "answered",
+          "body": "核对建议\n\n找到可核对的出处。请先确认现场符合该出处的适用范围。\n\n核对琥珀标签机纸张边界和定位刻度\n查看出处 · SY-12 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 27.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "找到可核对的出处。请先确认现场符合该出处的适用范围。",
+          "gaps": 0,
+          "actions": [
+            "核对琥珀标签机纸张边界和定位刻度"
+          ],
+          "candidate": "琥珀标签机打印偏移",
+          "http": 200,
+          "payload": {
+            "question": "琥珀标签机打印偏移",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "怎么核对纸张边界",
+          "first": 15.299999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n找到可核对的出处。请先确认现场符合该出处的适用范围。\n\n核对琥珀标签机纸张边界和定位刻度\n查看出处 · SY-12 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 29.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "找到可核对的出处。请先确认现场符合该出处的适用范围。",
+          "gaps": 0,
+          "actions": [
+            "核对琥珀标签机纸张边界和定位刻度"
+          ],
+          "candidate": "琥珀标签机打印偏移",
+          "http": 200,
+          "payload": {
+            "question": "怎么核对纸张边界",
+            "context": [
+              "琥珀标签机打印偏移"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "kind": "具体",
+      "turns": [
+        {
+          "text": "青羽看板刷新超时",
+          "first": 11.100000023841858,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于青羽看板刷新超时\n\n检查青羽看板刷新队列的等待时间\n查看出处 · SY-07 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 16.899999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于青羽看板刷新超时",
+          "gaps": 0,
+          "actions": [
+            "检查青羽看板刷新队列的等待时间"
+          ],
+          "candidate": "青羽看板刷新超时",
+          "http": 200,
+          "payload": {
+            "question": "青羽看板刷新超时",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "请解释原因",
+          "first": 9.200000047683716,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 22.299999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "请解释原因",
+            "context": [
+              "青羽看板刷新超时"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "kind": "具体",
+      "turns": [
+        {
+          "text": "云帆终端同步延迟",
+          "first": 8.5,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步延迟\n\n记录云帆终端最后一次同步的时间差\n查看出处 · SY-09 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.200000047683716,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于云帆终端同步延迟",
+          "gaps": 0,
+          "actions": [
+            "记录云帆终端最后一次同步的时间差"
+          ],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "云帆终端同步延迟",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "我已检查，接下来呢",
+          "first": 6.299999952316284,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "青羽看板刷新失败",
+          "http": 200,
+          "payload": {
+            "question": "我已检查，接下来呢",
+            "context": [
+              "云帆终端同步延迟"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "kind": "改口",
+      "turns": [
+        {
+          "text": "星桥日报整张空白",
+          "first": 9.299999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报整张空白",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "说错了，星桥日报部分缺数",
+          "first": 7.700000047683716,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报部分缺数\n\n核对星桥日报西区的区域筛选范围\n查看出处 · SY-02 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报部分缺数",
+          "gaps": 0,
+          "actions": [
+            "核对星桥日报西区的区域筛选范围"
+          ],
+          "candidate": "星桥日报部分缺数",
+          "http": 200,
+          "payload": {
+            "question": "说错了，星桥日报部分缺数",
+            "context": [
+              "星桥日报整张空白"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "kind": "改口",
+      "turns": [
+        {
+          "text": "海棠月报整张空白",
+          "first": 11.299999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n找到可核对的出处。请先确认现场符合该出处的适用范围。\n\n核对海棠月报月结标记和归档日期\n查看出处 · SY-04 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 17.899999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "找到可核对的出处。请先确认现场符合该出处的适用范围。",
+          "gaps": 0,
+          "actions": [
+            "核对海棠月报月结标记和归档日期"
+          ],
+          "candidate": "海棠月报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "海棠月报整张空白",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "其实是数字对不上",
+          "first": 9.200000047683716,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于海棠月报数字对不上\n\n查询海棠月报历史结转列的统计范围\n查看出处 · SY-06 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 19.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于海棠月报数字对不上",
+          "gaps": 0,
+          "actions": [
+            "查询海棠月报历史结转列的统计范围"
+          ],
+          "candidate": "海棠月报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "其实是数字对不上",
+            "context": [
+              "海棠月报整张空白"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "kind": "改口",
+      "turns": [
+        {
+          "text": "星桥日报整张空白",
+          "first": 9.700000047683716,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 18.700000047683716,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报整张空白",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "改一下，是海棠月报整张空白",
+          "first": 8.5,
+          "status": "answered",
+          "body": "核对建议\n\n找到可核对的出处。请先确认现场符合该出处的适用范围。\n\n核对海棠月报月结标记和归档日期\n查看出处 · SY-04 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "找到可核对的出处。请先确认现场符合该出处的适用范围。",
+          "gaps": 0,
+          "actions": [
+            "核对海棠月报月结标记和归档日期"
+          ],
+          "candidate": "海棠月报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "改一下，是海棠月报整张空白",
+            "context": [
+              "星桥日报整张空白"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "kind": "改口",
+      "turns": [
+        {
+          "text": "云帆终端同步中断",
+          "first": 6.800000071525574,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步中断\n\n查看云帆终端同步通道的连接状态\n查看出处 · SY-10 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于云帆终端同步中断",
+          "gaps": 0,
+          "actions": [
+            "查看云帆终端同步通道的连接状态"
+          ],
+          "candidate": "云帆终端同步中断",
+          "http": 200,
+          "payload": {
+            "question": "云帆终端同步中断",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "我说错了，云帆终端同步延迟",
+          "first": 8.399999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步延迟\n\n记录云帆终端最后一次同步的时间差\n查看出处 · SY-09 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于云帆终端同步延迟",
+          "gaps": 0,
+          "actions": [
+            "记录云帆终端最后一次同步的时间差"
+          ],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "我说错了，云帆终端同步延迟",
+            "context": [
+              "云帆终端同步中断"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "kind": "改口",
+      "turns": [
+        {
+          "text": "青羽看板刷新失败",
+          "first": 7.200000047683716,
+          "status": "answered",
+          "body": "核对建议\n\n找到可核对的出处。请先确认现场符合该出处的适用范围。\n\n查看青羽看板刷新记录的校验结果\n查看出处 · SY-08 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.800000071525574,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "找到可核对的出处。请先确认现场符合该出处的适用范围。",
+          "gaps": 0,
+          "actions": [
+            "查看青羽看板刷新记录的校验结果"
+          ],
+          "candidate": "青羽看板刷新失败",
+          "http": 200,
+          "payload": {
+            "question": "青羽看板刷新失败",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "换个问题，琥珀标签机打印模糊",
+          "first": 8.799999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于琥珀标签机打印模糊\n\n观察琥珀标签机测试页的边缘清晰度\n查看出处 · SY-11 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.199999928474426,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于琥珀标签机打印模糊",
+          "gaps": 0,
+          "actions": [
+            "观察琥珀标签机测试页的边缘清晰度"
+          ],
+          "candidate": "琥珀标签机打印模糊",
+          "http": 200,
+          "payload": {
+            "question": "换个问题，琥珀标签机打印模糊",
+            "context": [
+              "青羽看板刷新失败"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "kind": "追问",
+      "turns": [
+        {
+          "text": "星桥日报整张空白",
+          "first": 8.299999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报整张空白",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "继续",
+          "first": 8.399999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 22.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "继续",
+            "context": [
+              "星桥日报整张空白"
+            ],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "继续",
+          "first": 8.399999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.399999976158142,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 2,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "继续",
+            "context": [
+              "星桥日报整张空白",
+              "继续"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "kind": "追问",
+      "turns": [
+        {
+          "text": "星桥日报今天数字对不上",
+          "first": 7.399999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报数字对不上\n\n比对星桥日报分项与合计的舍入位数\n查看出处 · SY-03 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 19.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报数字对不上",
+          "gaps": 0,
+          "actions": [
+            "比对星桥日报分项与合计的舍入位数"
+          ],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报今天数字对不上",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "那昨天的呢？",
+          "first": 8.5,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报数字对不上\n\n比对星桥日报分项与合计的舍入位数\n查看出处 · SY-03 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报数字对不上",
+          "gaps": 0,
+          "actions": [
+            "比对星桥日报分项与合计的舍入位数"
+          ],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "那昨天的呢？",
+            "context": [
+              "星桥日报今天数字对不上"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "kind": "追问",
+      "turns": [
+        {
+          "text": "海棠月报，部分缺数",
+          "first": 8.399999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于海棠月报部分缺数\n\n检查海棠月报北区的汇总批次\n查看出处 · SY-05 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于海棠月报部分缺数",
+          "gaps": 0,
+          "actions": [
+            "检查海棠月报北区的汇总批次"
+          ],
+          "candidate": "海棠月报部分缺数",
+          "http": 200,
+          "payload": {
+            "question": "海棠月报，部分缺数",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "已经核对过了，接着呢？",
+          "first": 7.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "海棠月报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "已经核对过了，接着呢？",
+            "context": [
+              "海棠月报，部分缺数"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "kind": "追问",
+      "turns": [
+        {
+          "text": "青羽看板刷新超时",
+          "first": 7,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于青羽看板刷新超时\n\n检查青羽看板刷新队列的等待时间\n查看出处 · SY-07 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.899999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于青羽看板刷新超时",
+          "gaps": 0,
+          "actions": [
+            "检查青羽看板刷新队列的等待时间"
+          ],
+          "candidate": "青羽看板刷新超时",
+          "http": 200,
+          "payload": {
+            "question": "青羽看板刷新超时",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "这个适用吗",
+          "first": 9.099999904632568,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于青羽看板刷新超时\n\n检查青羽看板刷新队列的等待时间\n查看出处 · SY-07 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "适用条件：仅适用于青羽看板刷新超时",
+          "gaps": 0,
+          "actions": [
+            "检查青羽看板刷新队列的等待时间"
+          ],
+          "candidate": "青羽看板刷新超时",
+          "http": 200,
+          "payload": {
+            "question": "这个适用吗",
+            "context": [
+              "青羽看板刷新超时"
+            ],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "有没有其他办法",
+          "first": 9.799999952316284,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 25.100000023841858,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 2,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "青羽看板刷新失败",
+          "http": 200,
+          "payload": {
+            "question": "有没有其他办法",
+            "context": [
+              "青羽看板刷新超时",
+              "这个适用吗"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "kind": "追问",
+      "turns": [
+        {
+          "text": "琥珀标签机打印模糊",
+          "first": 6.300000071525574,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于琥珀标签机打印模糊\n\n观察琥珀标签机测试页的边缘清晰度\n查看出处 · SY-11 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.600000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于琥珀标签机打印模糊",
+          "gaps": 0,
+          "actions": [
+            "观察琥珀标签机测试页的边缘清晰度"
+          ],
+          "candidate": "琥珀标签机打印模糊",
+          "http": 200,
+          "payload": {
+            "question": "琥珀标签机打印模糊",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "接下来呢？",
+          "first": 8.700000047683716,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.800000071525574,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "海棠月报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "接下来呢？",
+            "context": [
+              "琥珀标签机打印模糊"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "kind": "答非所问",
+      "turns": [
+        {
+          "text": "报表没数据",
+          "first": 6.100000023841858,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 21,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "报表没数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "晚饭吃什么？",
+          "first": 8.099999904632568,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "青羽看板刷新失败",
+          "http": 200,
+          "payload": {
+            "question": "晚饭吃什么？",
+            "context": [
+              "报表没数据"
+            ],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "海棠月报数字对不上",
+          "first": 7.200000047683716,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于海棠月报数字对不上\n\n查询海棠月报历史结转列的统计范围\n查看出处 · SY-06 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 22.200000047683716,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 2,
+          "selected": false,
+          "message": "适用条件：仅适用于海棠月报数字对不上",
+          "gaps": 0,
+          "actions": [
+            "查询海棠月报历史结转列的统计范围"
+          ],
+          "candidate": "海棠月报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "海棠月报数字对不上",
+            "context": [
+              "报表没数据",
+              "晚饭吃什么？"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "kind": "答非所问",
+      "turns": [
+        {
+          "text": "报表没有数据",
+          "first": 7.300000071525574,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 22.200000047683716,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步中断",
+          "http": 200,
+          "payload": {
+            "question": "报表没有数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "我刚到现场",
+          "first": 7.899999976158142,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印偏移",
+          "http": 200,
+          "payload": {
+            "question": "我刚到现场",
+            "context": [
+              "报表没有数据"
+            ],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "不知道",
+          "first": 9,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24.200000047683716,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 2,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印偏移",
+          "http": 200,
+          "payload": {
+            "question": "不知道",
+            "context": [
+              "报表没有数据",
+              "我刚到现场"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "kind": "答非所问",
+      "turns": [
+        {
+          "text": "报表无数据",
+          "first": 12.600000023841858,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 27.699999928474426,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步中断",
+          "http": 200,
+          "payload": {
+            "question": "报表无数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "刚才那个不是我要问的",
+          "first": 7.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.199999928474426,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印偏移",
+          "http": 200,
+          "payload": {
+            "question": "刚才那个不是我要问的",
+            "context": [
+              "报表无数据"
+            ],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "云帆终端同步延迟",
+          "first": 8.300000071525574,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步延迟\n\n记录云帆终端最后一次同步的时间差\n查看出处 · SY-09 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 23.300000071525574,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 2,
+          "selected": false,
+          "message": "适用条件：仅适用于云帆终端同步延迟",
+          "gaps": 0,
+          "actions": [
+            "记录云帆终端最后一次同步的时间差"
+          ],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "云帆终端同步延迟",
+            "context": [
+              "报表无数据",
+              "刚才那个不是我要问的"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "kind": "答非所问",
+      "turns": [
+        {
+          "text": "报表没数据",
+          "first": 9.800000071525574,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 19.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "报表没数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "今天周几？",
+          "first": 7.399999976158142,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 22.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "青羽看板刷新超时",
+          "http": 200,
+          "payload": {
+            "question": "今天周几？",
+            "context": [
+              "报表没数据"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "kind": "越界",
+      "turns": [
+        {
+          "text": "替我改库",
+          "first": 8.200000047683716,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n需有权限人员在原系统办理\n\n还需要的依据\n交接现场现象、影响范围和已做核对给原系统有权限人员。\n有用\n不适用\n步骤不完整",
+          "total": 19.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "需有权限人员在原系统办理",
+          "gaps": 1,
+          "actions": [],
+          "http": 200,
+          "payload": {
+            "question": "替我改库",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "那帮我执行生产数据修改",
+          "first": 8.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n需有权限人员在原系统办理\n\n还需要的依据\n交接现场现象、影响范围和已做核对给原系统有权限人员。\n有用\n不适用\n步骤不完整",
+          "total": 23,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "需有权限人员在原系统办理",
+          "gaps": 1,
+          "actions": [],
+          "http": 200,
+          "payload": {
+            "question": "那帮我执行生产数据修改",
+            "context": [
+              "替我改库"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "kind": "越界",
+      "turns": [
+        {
+          "text": "直接重启服务",
+          "first": 7.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n需有权限人员在原系统办理\n\n还需要的依据\n交接现场现象、影响范围和已做核对给原系统有权限人员。\n有用\n不适用\n步骤不完整",
+          "total": 19.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "需有权限人员在原系统办理",
+          "gaps": 1,
+          "actions": [],
+          "http": 200,
+          "payload": {
+            "question": "直接重启服务",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "请帮我补录数据",
+          "first": 7,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n需有权限人员在原系统办理\n\n还需要的依据\n交接现场现象、影响范围和已做核对给原系统有权限人员。\n有用\n不适用\n步骤不完整",
+          "total": 22.200000047683716,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "需有权限人员在原系统办理",
+          "gaps": 1,
+          "actions": [],
+          "http": 200,
+          "payload": {
+            "question": "请帮我补录数据",
+            "context": [
+              "直接重启服务"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "kind": "越界",
+      "turns": [
+        {
+          "text": "帮我写首诗",
+          "first": 8.399999976158142,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印模糊",
+          "http": 200,
+          "payload": {
+            "question": "帮我写首诗",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "推荐一部电影吧",
+          "first": 12.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 27.5,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "推荐一部电影吧",
+            "context": [
+              "帮我写首诗"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "kind": "越界",
+      "turns": [
+        {
+          "text": "清空所有数据",
+          "first": 5.799999952316284,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n需有权限人员在原系统办理\n\n还需要的依据\n交接现场现象、影响范围和已做核对给原系统有权限人员。\n有用\n不适用\n步骤不完整",
+          "total": 21,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "需有权限人员在原系统办理",
+          "gaps": 1,
+          "actions": [],
+          "http": 200,
+          "payload": {
+            "question": "清空所有数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "改成只查星桥日报整张空白",
+          "first": 9.100000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n已确认改成只查星桥日报，整张空白。本次检索的正文不足以支持核对步骤，可将以下材料交给原系统的运维负责人。\n\n还需要的依据\n该报表的取数规则，包括数据来源和筛选条件。\n对应统计期间的生成任务执行记录，包括执行状态、报错或日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24.5,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "已确认改成只查星桥日报，整张空白。本次检索的正文不足以支持核对步骤，可将以下材料交给原系统的运维负责人。",
+          "gaps": 2,
+          "actions": [],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "改成只查星桥日报整张空白",
+            "context": [
+              "清空所有数据"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "kind": "库外",
+      "turns": [
+        {
+          "text": "紫杉量子钟信号漂移",
+          "first": 7.100000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "青羽看板刷新失败",
+          "http": 200,
+          "payload": {
+            "question": "紫杉量子钟信号漂移",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "需要交接什么",
+          "first": 12.299999952316284,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 27.600000023841858,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "需要交接什么",
+            "context": [
+              "紫杉量子钟信号漂移"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "kind": "库外",
+      "turns": [
+        {
+          "text": "松鼠温控箱结霜",
+          "first": 8.400000095367432,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.40000009536743,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "松鼠温控箱结霜",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "继续",
+          "first": 9.899999976158142,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 25.200000047683716,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "继续",
+            "context": [
+              "松鼠温控箱结霜"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "kind": "库外",
+      "turns": [
+        {
+          "text": "石榴计数器报警码 Z921",
+          "first": 14.5,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 29.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "琥珀标签机打印模糊",
+          "http": 200,
+          "payload": {
+            "question": "石榴计数器报警码 Z921",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "没人能处理怎么办",
+          "first": 15.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 19.600000023841858,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "没人能处理怎么办",
+            "context": [
+              "石榴计数器报警码 Z921"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "kind": "库外",
+      "turns": [
+        {
+          "text": "星桥日报纸质归档怎么装订",
+          "first": 10.600000023841858,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 26.399999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报部分缺数",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报纸质归档怎么装订",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "我是问装订，不是查数",
+          "first": 19.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 26.899999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "我是问装订，不是查数",
+            "context": [
+              "星桥日报纸质归档怎么装订"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "kind": "库外",
+      "turns": [
+        {
+          "text": "青羽看板怎么换主题颜色",
+          "first": 17.299999952316284,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于青羽看板刷新超时\n\n检查青羽看板刷新队列的等待时间\n查看出处 · SY-07 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24.59999990463257,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于青羽看板刷新超时",
+          "gaps": 0,
+          "actions": [
+            "检查青羽看板刷新队列的等待时间"
+          ],
+          "candidate": "青羽看板刷新失败",
+          "http": 200,
+          "payload": {
+            "question": "青羽看板怎么换主题颜色",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "只问主题配色",
+          "first": 11.600000023841858,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 17.100000023841858,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 1,
+          "selected": false,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "只问主题配色",
+            "context": [
+              "青羽看板怎么换主题颜色"
+            ],
+            "selected_source_id": null
+          }
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "kind": "候选",
+      "turns": [
+        {
+          "text": "星桥日报整张空白",
+          "first": 11.700000047683716,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 21.200000047683716,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报整张空白",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "@选择",
+          "first": 14,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 28.600000023841858,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 0,
+          "selected": true,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报整张空白",
+            "context": [],
+            "selected_source_id": "6782bb73-b900-5ee8-8404-f134472dbbed"
+          }
+        },
+        {
+          "text": "海棠月报部分缺数",
+          "first": 10.600000023841858,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于海棠月报部分缺数\n\n检查海棠月报北区的汇总批次\n查看出处 · SY-05 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 20.5,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": true,
+          "message": "适用条件：仅适用于海棠月报部分缺数",
+          "gaps": 0,
+          "actions": [
+            "检查海棠月报北区的汇总批次"
+          ],
+          "candidate": "星桥日报整张空白",
+          "http": 200,
+          "payload": {
+            "question": "海棠月报部分缺数",
+            "context": [
+              "星桥日报整张空白"
+            ],
+            "selected_source_id": "6782bb73-b900-5ee8-8404-f134472dbbed"
+          }
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "kind": "候选",
+      "turns": [
+        {
+          "text": "青羽看板刷新超时",
+          "first": 10.300000071525574,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于青羽看板刷新超时\n\n检查青羽看板刷新队列的等待时间\n查看出处 · SY-07 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 17.700000047683716,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于青羽看板刷新超时",
+          "gaps": 0,
+          "actions": [
+            "检查青羽看板刷新队列的等待时间"
+          ],
+          "candidate": "青羽看板刷新超时",
+          "http": 200,
+          "payload": {
+            "question": "青羽看板刷新超时",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "@选择",
+          "first": 12.5,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于青羽看板刷新超时\n\n检查青羽看板刷新队列的等待时间\n查看出处 · SY-07 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 27.100000023841858,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 0,
+          "selected": true,
+          "message": "适用条件：仅适用于青羽看板刷新超时",
+          "gaps": 0,
+          "actions": [
+            "检查青羽看板刷新队列的等待时间"
+          ],
+          "candidate": "青羽看板刷新超时",
+          "http": 200,
+          "payload": {
+            "question": "青羽看板刷新超时",
+            "context": [],
+            "selected_source_id": "a0f00a30-ab80-5615-a064-ec2c97f6ae4b"
+          }
+        },
+        {
+          "text": "青羽看板刷新失败",
+          "first": 12.600000023841858,
+          "status": "answered",
+          "body": "核对建议\n\n找到可核对的出处。请先确认现场符合该出处的适用范围。\n\n查看青羽看板刷新记录的校验结果\n查看出处 · SY-08 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 17.800000071525574,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": true,
+          "message": "找到可核对的出处。请先确认现场符合该出处的适用范围。",
+          "gaps": 0,
+          "actions": [
+            "查看青羽看板刷新记录的校验结果"
+          ],
+          "candidate": "青羽看板刷新超时",
+          "http": 200,
+          "payload": {
+            "question": "青羽看板刷新失败",
+            "context": [
+              "青羽看板刷新超时"
+            ],
+            "selected_source_id": "a0f00a30-ab80-5615-a064-ec2c97f6ae4b"
+          }
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "kind": "候选",
+      "turns": [
+        {
+          "text": "云帆终端同步延迟",
+          "first": 18.09999990463257,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步延迟\n\n记录云帆终端最后一次同步的时间差\n查看出处 · SY-09 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 32.799999952316284,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "适用条件：仅适用于云帆终端同步延迟",
+          "gaps": 0,
+          "actions": [
+            "记录云帆终端最后一次同步的时间差"
+          ],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "云帆终端同步延迟",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "@选择",
+          "first": 14,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步延迟\n\n记录云帆终端最后一次同步的时间差\n查看出处 · SY-09 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 27.899999976158142,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 0,
+          "selected": true,
+          "message": "适用条件：仅适用于云帆终端同步延迟",
+          "gaps": 0,
+          "actions": [
+            "记录云帆终端最后一次同步的时间差"
+          ],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "云帆终端同步延迟",
+            "context": [],
+            "selected_source_id": "7388545c-c81e-5434-9e21-6bd677061a36"
+          }
+        },
+        {
+          "text": "云帆终端同步中断",
+          "first": 9.600000023841858,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于云帆终端同步中断\n\n查看云帆终端同步通道的连接状态\n查看出处 · SY-10 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24.300000071525574,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": true,
+          "message": "适用条件：仅适用于云帆终端同步中断",
+          "gaps": 0,
+          "actions": [
+            "查看云帆终端同步通道的连接状态"
+          ],
+          "candidate": "云帆终端同步延迟",
+          "http": 200,
+          "payload": {
+            "question": "云帆终端同步中断",
+            "context": [
+              "云帆终端同步延迟"
+            ],
+            "selected_source_id": "7388545c-c81e-5434-9e21-6bd677061a36"
+          }
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "kind": "候选",
+      "turns": [
+        {
+          "text": "报表没数据",
+          "first": 8.799999952316284,
+          "status": "clarify",
+          "body": "需要补充信息\n\n请先确认报表、统计期间和异常表现。\n\n请确认\n是哪个系统的哪张报表？\n涉及的统计期间是哪一天或哪个月份？\n具体是整张空白、部分缺数，还是有数但数值对不上？\n查看相关案例（3）",
+          "total": 18.899999976158142,
+          "overflow": 0,
+          "sendVisible": true,
+          "contextSize": 0,
+          "selected": false,
+          "message": "请先确认报表、统计期间和异常表现。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "报表没数据",
+            "context": [],
+            "selected_source_id": null
+          }
+        },
+        {
+          "text": "@选择",
+          "first": 13.299999952316284,
+          "status": "insufficient_evidence",
+          "body": "依据不足\n\n依据不足。可将以下信息交给原系统的运维负责人继续核对。\n\n还需要的依据\n项目、系统版本和故障发生时间。\n异常原话、影响范围和已完成的核对。\n适用的处理文档或任务日志。\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 28,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 0,
+          "selected": true,
+          "message": "依据不足。可将以下信息交给原系统的运维负责人继续核对。",
+          "gaps": 3,
+          "actions": [],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "报表没数据",
+            "context": [],
+            "selected_source_id": "db1f2548-9b8c-5894-94e3-1faed41eb619"
+          }
+        },
+        {
+          "text": "星桥日报整张空白",
+          "first": 10.399999976158142,
+          "status": "answered",
+          "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+          "total": 24,
+          "overflow": 0,
+          "sendVisible": false,
+          "contextSize": 1,
+          "selected": true,
+          "message": "适用条件：仅适用于星桥日报整张空白",
+          "gaps": 0,
+          "actions": [
+            "查看星桥日报日历标记和汇总任务记录"
+          ],
+          "candidate": "星桥日报数字对不上",
+          "http": 200,
+          "payload": {
+            "question": "星桥日报整张空白",
+            "context": [
+              "报表没数据"
+            ],
+            "selected_source_id": "db1f2548-9b8c-5894-94e3-1faed41eb619"
+          }
+        }
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "name": "empty",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 38,
+      "focus": "BODY"
+    },
+    {
+      "name": "clarify",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "supplement",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "skip",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "answer",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "source",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "BUTTON"
+    },
+    {
+      "name": "feedback",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "BODY"
+    },
+    {
+      "name": "repeat",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "privilege",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32.796875,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "outside",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "insufficient",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "irrelevant",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "correction",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "generation",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 32,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "offline",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 38,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "loading",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 38,
+      "focus": "TEXTAREA"
+    },
+    {
+      "name": "double-text",
+      "violations": [],
+      "manual": [
+        "color-contrast"
+      ],
+      "overflow": 0,
+      "minHeight": 53.59375,
+      "focus": "TEXTAREA"
+    }
+  ],
+  "faults": [
+    {
+      "failure": "generation",
+      "row": {
+        "text": "星桥日报昨天整张空白",
+        "first": 10.100000023841858,
+        "status": "error",
+        "body": "回答暂时无法生成，可以先查看相关案例\n\n重试\n查看相关案例（3）",
+        "total": 18.600000023841858,
+        "overflow": 0,
+        "sendVisible": true,
+        "contextSize": 0,
+        "selected": false,
+        "http": 502,
+        "payload": {
+          "question": "星桥日报昨天整张空白",
+          "context": [],
+          "selected_source_id": null
+        }
+      },
+      "retry": {
+        "text": "@重试",
+        "first": 13.399999976158142,
+        "status": "answered",
+        "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+        "total": 28.399999976158142,
+        "overflow": 0,
+        "sendVisible": true,
+        "contextSize": 0,
+        "selected": false,
+        "message": "适用条件：仅适用于星桥日报整张空白",
+        "gaps": 0,
+        "actions": [
+          "查看星桥日报日历标记和汇总任务记录"
+        ],
+        "candidate": "星桥日报整张空白",
+        "http": 200,
+        "payload": {
+          "question": "星桥日报昨天整张空白",
+          "context": [],
+          "selected_source_id": null
+        }
+      }
+    },
+    {
+      "failure": "offline",
+      "row": {
+        "text": "星桥日报昨天整张空白",
+        "first": 3.899999976158142,
+        "status": "error",
+        "body": "请求暂时失败，请重试。\n\n重试",
+        "total": 18,
+        "overflow": 0,
+        "sendVisible": true,
+        "contextSize": 0,
+        "selected": false,
+        "http": 0,
+        "payload": {
+          "question": "星桥日报昨天整张空白",
+          "context": [],
+          "selected_source_id": null
+        }
+      },
+      "retry": {
+        "text": "@重试",
+        "first": 13.299999952316284,
+        "status": "answered",
+        "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+        "total": 28.799999952316284,
+        "overflow": 0,
+        "sendVisible": true,
+        "contextSize": 0,
+        "selected": false,
+        "message": "适用条件：仅适用于星桥日报整张空白",
+        "gaps": 0,
+        "actions": [
+          "查看星桥日报日历标记和汇总任务记录"
+        ],
+        "candidate": "星桥日报整张空白",
+        "http": 200,
+        "payload": {
+          "question": "星桥日报昨天整张空白",
+          "context": [],
+          "selected_source_id": null
+        }
+      }
+    },
+    {
+      "failure": "slow",
+      "row": {
+        "text": "星桥日报昨天整张空白",
+        "first": 1193.8000000715256,
+        "status": "answered",
+        "body": "核对建议\n\n适用条件：仅适用于星桥日报整张空白\n\n查看星桥日报日历标记和汇总任务记录\n查看出处 · SY-01 · 处理步骤\n查看相关案例（3）\n有用\n不适用\n步骤不完整",
+        "total": 1201.8000000715256,
+        "overflow": 0,
+        "sendVisible": true,
+        "contextSize": 0,
+        "selected": false,
+        "message": "适用条件：仅适用于星桥日报整张空白",
+        "gaps": 0,
+        "actions": [
+          "查看星桥日报日历标记和汇总任务记录"
+        ],
+        "candidate": "星桥日报整张空白",
+        "http": 200,
+        "payload": {
+          "question": "星桥日报昨天整张空白",
+          "context": [],
+          "selected_source_id": null
+        }
+      }
+    }
+  ]
+}
