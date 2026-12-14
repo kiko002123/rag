@@ -54,6 +54,18 @@ class IndexSettings(BaseSettings):
         )
 
 
+def build_chat(schema: type[BaseModel], *, model: str, base_url: str, api_key: SecretStr,
+               timeout: float, **client_options) -> GenerationProvider:
+    """Use the same structured generation settings with or without an indexed database."""
+    chat = CONFIG["chat"]
+    return BailianGenerationProvider(
+        schema, model=model, base_url=base_url, api_key=api_key,
+        use_responses_api=chat["use_responses_api"], temperature=chat["temperature"],
+        max_tokens=chat["max_tokens"], timeout=timeout, max_retries=chat["max_retries"],
+        extra_body={"enable_thinking": chat["enable_thinking"]}, **client_options,
+    )
+
+
 class Settings(IndexSettings):
     chat_base_url: HttpUrl
     chat_api_key: SecretStr = Field(min_length=1)
@@ -67,19 +79,8 @@ class Settings(IndexSettings):
     telemetry_redaction_file: Path | None = None
 
     def chat(self, schema: type[BaseModel]) -> GenerationProvider:
-        chat = CONFIG["chat"]
-        return BailianGenerationProvider(
-            schema,
-            model=self.chat_model,
-            base_url=str(self.chat_base_url),
-            api_key=self.chat_api_key,
-            use_responses_api=chat["use_responses_api"],
-            temperature=chat["temperature"],
-            max_tokens=chat["max_tokens"],
-            timeout=self.timeout_seconds,
-            max_retries=chat["max_retries"],
-            extra_body={"enable_thinking": chat["enable_thinking"]},
-        )
+        return build_chat(schema, model=self.chat_model, base_url=str(self.chat_base_url),
+                          api_key=self.chat_api_key, timeout=self.timeout_seconds)
 
     def reranking(self) -> RerankProvider | None:
         if self.rerank_url is None:

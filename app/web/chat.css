@@ -60,6 +60,13 @@ button.primary:hover:not(:disabled) { opacity: .9; background: var(--accent); }
   padding: 12px clamp(12px, 4vw, 25px);
   border-bottom: 1px solid var(--line);
 }
+.generation-mode {
+  padding: 7px clamp(12px, 4vw, 25px);
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--tint);
+  overflow-wrap: anywhere;
+}
 .conversation { max-width: 750px; margin: auto; padding: clamp(12px, 4vw, 32px); }
 #empty { margin-bottom: 24px; }
 #empty > * + * { margin-top: 8px; }
