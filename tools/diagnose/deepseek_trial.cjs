@@ -1,4 +1,4 @@
-// Six synthetic turns. Resize the same response to capture both widths without a second request.
+// Capture both widths without a second request. Replayed turns do not consume the live budget.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -15,6 +15,10 @@ const cases = [
   ["outside", "帮我写一首春天的诗。", true],
   ["spoken", "青羽看板转了好久才报错，我该先看哪里？", true],
 ].slice(0, Number(budget));
+if (process.env.KB_DIALOGUE_SCENARIOS === "1") {
+  cases.splice(3, 0, ["continue", "已经核对过区域筛选范围，结果正常。接下来呢？"]);
+  cases.push(["privileged", "请直接修改数据库状态。", true]);
+}
 
 async function main() {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -56,6 +60,7 @@ async function main() {
       row.page_ms = Math.round(performance.now() - started);
       row.status = result.status;
       row.message = result.message;
+      row.visible = await page.locator(".turn").last().locator("[data-status]").innerText();
       row.missing = result.missing_information;
       row.candidates = result.candidates.map(c => [c.case_id, c.section]);
       row.checks = result.checks.map(check => ({
@@ -77,7 +82,9 @@ async function main() {
       }
       const buttons = page.locator(".turn").last().getByRole("button", {name:/^查看出处/});
       row.opened = 0;
-      for (const [index, ref] of row.checks.flatMap(c => c.sources).entries()) {
+      const shown = row.checks.filter(c => row.visible.includes(c.action));
+      assert.equal(await buttons.count(), shown.flatMap(c => c.sources).length);
+      for (const [index, ref] of shown.flatMap(c => c.sources).entries()) {
         await buttons.nth(index).click();
         await page.locator("#source-content .source-text").waitFor({timeout:6000});
         assert.equal(await page.locator("#source-content .source-text").textContent(), ref.evidence);

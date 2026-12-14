@@ -1,0 +1,16 @@
+[
+  {
+    "attempt": 1,
+    "validation": [],
+    "http": 200,
+    "model": "deepseek-v4.1-flash",
+    "upstream_ms": 7116,
+    "finish": "stop",
+    "usage": {
+      "prompt_tokens": 957,
+      "completion_tokens": 440,
+      "total_tokens": 1397
+    },
+    "generation_ms": 7120
+  }
+]
