@@ -375,9 +375,12 @@ def trial_answer(data, candidates: list[Candidate]) -> Answer:
         if not valid:
             return no_supported_action()
         return Answer(status="answered", message="请按以下出处核对。", checks=valid, missing_information=[])
-    # A well-formed answer with a foreign citation keeps the legacy /ask 502.
-    # A recovered fragment is never shown without filtering and a final citation check.
-    complete.verify_citations(candidates)
+    # Preserve the legacy /ask failure when every action cites outside retrieval.
+    # For mixed output, guard_answer drops bad actions before the final citation check.
+    ids = {item.chunk_id for item in candidates}
+    if complete.checks and not any(ids.issuperset(step.source_ids) for step in complete.checks):
+        record("checks.source_ids", "invalid_citation")
+        complete.verify_citations(candidates)
     return complete
 
 
