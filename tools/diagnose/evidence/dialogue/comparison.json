@@ -1,0 +1,255 @@
+{
+  "latest": {
+    "generation_ms": {
+      "n": 5,
+      "p50": 6462,
+      "p95": 9665
+    },
+    "usage": {
+      "prompt_tokens": 4626,
+      "completion_tokens": 2252,
+      "total_tokens": 6878
+    },
+    "reference_CNY_per_request": [
+      0.0027268,
+      0.0054536
+    ]
+  },
+  "cumulative": {
+    "generation_ms": {
+      "n": 31,
+      "p50": 5010,
+      "p95": 19068
+    },
+    "usage": {
+      "prompt_tokens": 26978,
+      "completion_tokens": 9667,
+      "total_tokens": 36645
+    },
+    "reference_CNY_per_request": [
+      0.0021176,
+      0.0042352
+    ]
+  },
+  "page_ms": {
+    "n": 5,
+    "p50": 6525,
+    "p95": 9741
+  },
+  "replay_hits": 5,
+  "remaining": 69,
+  "comparisons": {
+    "published_only": {
+      "vector": {
+        "correction": [
+          [
+            "SY-01",
+            "问题描述"
+          ],
+          [
+            "SY-01",
+            "处理步骤"
+          ],
+          [
+            "SY-02",
+            "问题描述"
+          ],
+          [
+            "SY-03",
+            "处理步骤"
+          ],
+          [
+            "SY-02",
+            "处理步骤"
+          ]
+        ],
+        "different_case": {
+          "candidates": [
+            [
+              "SY-08",
+              "问题描述"
+            ],
+            [
+              "SY-07",
+              "问题描述"
+            ],
+            [
+              "SY-08",
+              "处理步骤"
+            ]
+          ],
+          "cited": [
+            [
+              "SY-08",
+              "处理步骤"
+            ]
+          ]
+        },
+        "anchored_correct": [
+          1,
+          7,
+          8,
+          9
+        ]
+      },
+      "hybrid": {
+        "correction": [
+          [
+            "SY-01",
+            "问题描述"
+          ],
+          [
+            "SY-02",
+            "问题描述"
+          ],
+          [
+            "SY-01",
+            "处理步骤"
+          ],
+          [
+            "SY-02",
+            "处理步骤"
+          ],
+          [
+            "SY-03",
+            "处理步骤"
+          ]
+        ],
+        "different_case": {
+          "candidates": [
+            [
+              "SY-07",
+              "处理步骤"
+            ],
+            [
+              "SY-08",
+              "问题描述"
+            ],
+            [
+              "SY-08",
+              "处理步骤"
+            ]
+          ],
+          "cited": [
+            [
+              "SY-07",
+              "处理步骤"
+            ]
+          ]
+        },
+        "anchored_correct": [
+          1,
+          7,
+          9
+        ]
+      }
+    },
+    "allow_unknown": {
+      "vector": {
+        "correction": [
+          [
+            "SY-01",
+            "问题描述"
+          ],
+          [
+            "SY-01",
+            "处理步骤"
+          ],
+          [
+            "SY-02",
+            "问题描述"
+          ],
+          [
+            "SY-03",
+            "处理步骤"
+          ],
+          [
+            "SY-02",
+            "处理步骤"
+          ]
+        ],
+        "different_case": {
+          "candidates": [
+            [
+              "SY-08",
+              "问题描述"
+            ],
+            [
+              "SY-07",
+              "问题描述"
+            ],
+            [
+              "SY-08",
+              "处理步骤"
+            ]
+          ],
+          "cited": [
+            [
+              "SY-08",
+              "处理步骤"
+            ]
+          ]
+        },
+        "anchored_correct": [
+          1,
+          7,
+          8,
+          9,
+          13
+        ]
+      },
+      "hybrid": {
+        "correction": [
+          [
+            "SY-01",
+            "问题描述"
+          ],
+          [
+            "SY-02",
+            "问题描述"
+          ],
+          [
+            "SY-01",
+            "处理步骤"
+          ],
+          [
+            "SY-02",
+            "处理步骤"
+          ],
+          [
+            "SY-03",
+            "处理步骤"
+          ]
+        ],
+        "different_case": {
+          "candidates": [
+            [
+              "SY-07",
+              "处理步骤"
+            ],
+            [
+              "SY-08",
+              "问题描述"
+            ],
+            [
+              "SY-08",
+              "处理步骤"
+            ]
+          ],
+          "cited": [
+            [
+              "SY-07",
+              "处理步骤"
+            ]
+          ]
+        },
+        "anchored_correct": [
+          1,
+          7,
+          9,
+          13
+        ]
+      }
+    }
+  }
+}
