@@ -17,7 +17,8 @@ deepseek_trial:
   approved_base_url: https://api.aihubs.vip/v1
   request_limit: 5
   round_limit: 20
-  budget_at_start: 74
+  # 300 authorized in total, 26 previously used before the local ledger began.
+  budget_at_start: 274
   reserve: 20
 chat:
   model: deepseek-v4.1-flash-1017
