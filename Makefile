@@ -75,3 +75,7 @@ try-validation:
 .PHONY: try-dialogue
 try-dialogue:
 	@"$(TRIAL_PYTHON)" -B -X utf8 -m tools.diagnose.deepseek_trial --dialogue $(if $(filter 1,$(REPLAY)),--replay-only)
+
+.PHONY: try-b
+try-b:
+	@"$(TRIAL_PYTHON)" -B -c "import pathlib,webbrowser; webbrowser.open(pathlib.Path('prototype/b/index.html').resolve().as_uri())"

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>澄知 · 运维知识助手</title>
+<link rel="stylesheet" href="style.css"><script defer src="cases.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<aside id="side" aria-label="会话导航">
+ <div class="brand"><span class="logo" data-icon="layers"></span>澄知 <small>运维助手</small><button class="mobile icon" data-icon="close" id="hide" aria-label="关闭导航"></button></div>
+ <button id="new" data-icon="plus">新建对话</button>
+ <button id="catalog" data-icon="book">案例库<span class="count">6</span></button>
+ <label class="search" data-icon="search"><input aria-label="搜索本页对话" placeholder="搜索对话"></label>
+ <div class="group">本次会话</div><nav id="history" aria-label="对话"></nav>
+ <div class="group">示例对话</div><nav id="samples" aria-label="示例"></nav>
+ <footer><span class="avatar">运</span><div>运维工作区<small>仅在本页保留对话</small></div></footer>
+</aside>
+<div id="shade" hidden></div>
+<main>
+ <header><button id="toggle" class="icon" aria-label="切换导航" data-icon="panel"></button><span id="title">运维问答</span>
+ <button class="mode" id="settings" aria-label="演练设置"><i></i>离线原型<span class="desktop"> · 合成案例</span><span data-icon="down"></span></button>
+ <button class="icon mobile" id="mobileNew" aria-label="新对话" data-icon="plus"></button></header>
+ <div id="space">
+  <section id="welcome">
+   <div class="art" aria-hidden="true"><svg viewBox="0 0 240 100" fill="none">
+    <defs><linearGradient id="sheet" x1="0" y1="0" x2="1" y2=".45"><stop stop-color="#e1fff6"/><stop offset="1" stop-color="#70dec7"/></linearGradient></defs>
+    <g stroke="#b2dad1" stroke-dasharray="3 4"><path d="M4 63l83-44m66 64 81-44M5 36l84 46m67-65 80 43"/></g>
+    <g fill="#44ad98"><circle cx="40" cy="44" r="3"/><circle cx="187" cy="33" r="3"/><circle cx="216" cy="48" r="2"/></g>
+    <g stroke-linejoin="round" stroke-width="1.4"><path d="M71 63l49-24 49 24-49 25z" fill="#0b675b" stroke="#08564e"/>
+    <path d="M71 51l49-24 49 24-49 25z" fill="#27ad96" stroke="#168c7c"/>
+    <path d="M71 39l49-24 49 24-49 25z" fill="url(#sheet)" stroke="#269e8b"/>
+    <path d="M95 40l22-11m-12 15 29-14m-19 19 17-8" stroke="#187967" stroke-width="2.8" stroke-linecap="round"/></g>
+    <path d="M163 4q0 13 13 13-13 0-13 13 0-13-13-13 13 0 13-13" fill="#078673"/>
+   </svg></div>
+   <h1>今天遇到了什么问题？</h1>
+   <p>说说你看到的现象，我们一起对照案例，逐步排查。</p>
+  </section>
+  <section id="thread" role="log" aria-label="对话记录" aria-live="polite"></section>
+  <div id="dock">
+   <form id="form">
+    <textarea id="ask" aria-label="描述问题" maxlength="1000" placeholder="描述问题，或补充刚刚核对的结果…" rows="2"></textarea>
+    <div class="toolbar"><button type="button" data-icon="book" id="scope">报表案例库</button><span id="hint">Enter 发送</span>
+     <button id="send" aria-label="发送" data-icon="up"></button>
+     <button id="stop" type="button" aria-label="停止生成" data-icon="stop" hidden></button></div>
+   </form>
+   <section id="ideas"><h2>从一个现场问题开始</h2><div id="questions"></div></section>
+  </div>
+ </div>
+ <div id="notice">B 版交互演练 · 本地模拟回答，不调用模型 · 请只输入虚构信息</div>
+</main>
+<dialog aria-labelledby="heading"><div class="bar"><h2 id="heading"></h2><button aria-label="关闭" class="icon" data-icon="close" id="close"></button></div><div id="reader"></div></dialog>
+<div id="toast" role="status"></div>
+</body></html>
