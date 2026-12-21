@@ -42,12 +42,14 @@ async def run_batch(engine, settings, sources, processing, *, production_databas
     rows = []
     connector = LocalFolder()
     embeddings = settings.embeddings()
+    from src.kb.providers.objects import ObjectStore
+    objects = ObjectStore.configured() if os.getenv("RAG_MINIO_ENABLED") == "true" else None
     for source in sources:
         try:
             report = await synchronize_postgres(engine, connector, source, processing, approval,
                                                 embeddings=embeddings, model=settings.embedding_model,
                                                 dimensions=int(settings.embedding_dimensions),
-                                                production_database=production_database)
+                                                production_database=production_database, objects=objects)
             row = summary_for_source(source.id, report)
         except (ConnectorError, ProviderUnavailable, SQLAlchemyError, OSError, ValueError) as error:
             row = {"source": source.id, "status": "error", "code": type(error).__name__,

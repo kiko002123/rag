@@ -19,7 +19,8 @@ from src.kb.enrich import (IMAGE_REVIEW_NOTICE, PRIVILEGED_REPLY, VERSION, Proce
 from src.kb.ocr import automatic_ocr_status
 from src.kb.parsing.redaction import DETERMINISTIC, Redaction
 from src.kb.parsing.word import (PARSER_VERSION, InvalidWord, ParsedWord, SectionKey, WordBlock,
-                                 normalized_heading, parse_word)
+                                 normalized_heading)
+from src.kb.parsing.formats import parse_document
 from src.kb.retrieval import index_signature, normalize
 
 
@@ -120,7 +121,7 @@ def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef
         return PreparedDocument(ref, "", issues={"document_too_large"})
     result = PreparedDocument(ref, raw.content_hash)
     try:
-        document = parse_word(raw)
+        document = parse_document(raw, source)
     except InvalidWord:
         result.issues.add("word_parse_failed")
         return result
@@ -187,6 +188,11 @@ def prepare(connector: LocalFolder, source: SourcePolicy, ref: SourceDocumentRef
         packed = prepare_chunks(result, source, document, scrubbed, redaction, processing)
     else:
         packed = prepare_p2_blocks(ref, scrubbed)
+    suffix = PurePosixPath(raw.filename).suffix.lower()
+    if suffix != ".docx":
+        for item in packed:
+            item.metadata["parser_version"] = "b11-" + suffix[1:] + "-1"
+            item.metadata["location_unit"] = "page" if suffix == ".pdf" else "line"
     if sum(len(item.text) for item in packed) < source.minimum_chars:
         result.issues.add("minimum_chars")
     result.blocks = packed if not result.issues else []

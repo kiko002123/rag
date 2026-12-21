@@ -1,4 +1,4 @@
-"""List and fetch DOCX files from a configured local source."""
+"""List and fetch supported documents from a configured local source."""
 
 import os
 import stat
@@ -15,6 +15,7 @@ from src.kb.connectors.policy import SourcePolicy
 
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+FORMATS = {".docx": DOCX_MIME, ".md": "text/markdown", ".txt": "text/plain", ".pdf": "application/pdf"}
 MAX_DOCX_BYTES = 16 * 1024 * 1024
 
 
@@ -84,7 +85,7 @@ class LocalFolder:
                         matches(external_id, source.include) and matches(external_id, source.restricted)
                     ):
                         catalog.restricted += 1
-                    elif path.suffix.lower() != ".docx":
+                    elif path.suffix.lower() not in FORMATS:
                         if matches(external_id, source.include):
                             catalog.unsupported += 1
                     elif matches(external_id, source.include):
@@ -117,7 +118,7 @@ class LocalFolder:
         if uri.scheme != "file" or uri.netloc or uri.query or uri.fragment:
             raise ConnectorError("invalid_document_reference")
         path = Path(url2pathname(uri.path))
-        if path.drive.startswith("\\\\") or not path.is_absolute() or path.suffix.lower() != ".docx":
+        if path.drive.startswith("\\\\") or not path.is_absolute() or path.suffix.lower() not in FORMATS:
             raise ConnectorError("invalid_document_reference")
         if ref.version_hint[2] > MAX_DOCX_BYTES:
             raise ConnectorError("document_too_large")
@@ -134,4 +135,4 @@ class LocalFolder:
             raise ConnectorError("restricted_entries") from error
         except OSError as error:
             raise ConnectorError("source_changed") from error
-        return RawDocument(ref, content, DOCX_MIME, path.name, {}, datetime.now(UTC), sha256(content).hexdigest())
+        return RawDocument(ref, content, FORMATS[path.suffix.lower()], path.name, {}, datetime.now(UTC), sha256(content).hexdigest())

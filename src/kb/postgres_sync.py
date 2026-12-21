@@ -1,5 +1,6 @@
 """Publish and withdraw managed documents in PostgreSQL."""
 
+import asyncio
 import json
 import math
 import re
@@ -16,6 +17,7 @@ from src.kb.connectors.local_folder import LocalFolder
 from src.kb.connectors.policy import SourcePolicy
 from src.kb.domain import EmbeddingProvider
 from src.kb.enrich import Processing
+from src.kb.parsing.formats import parse_document
 from src.kb.providers.pg_hybrid import TERMS_SCHEMA, write_terms
 from src.kb.retrieval import index_signature
 from src.kb.sync import AUTO_APPROVAL_ACTOR, PreparedDocument, approval_id, automatic_source, prepare_source, source_report
@@ -101,7 +103,7 @@ async def publish(conn: AsyncConnection, document: PreparedDocument, source: Sou
         WHERE langchain_metadata->>'kb_source_id' = :source
           AND langchain_metadata->>'kb_document_id' = :document"""), params)
     # Use a source-qualified synthetic label so legacy filename replacement cannot delete managed rows.
-    basename = f"{source.id}/{chunks[0].metadata['title']}.docx"
+    basename = f"{source.id}/{chunks[0].metadata['title']}.{document.ref.external_id.rsplit('.', 1)[-1].lower()}"
     history, records, keyword_rows = [], [], []
     for chunk, vector in zip(chunks, vectors, strict=True):
         metadata = {**chunk.metadata, "kb_source_id": source.id, "kb_document_id": document_id,
@@ -161,7 +163,7 @@ async def save_snapshot(conn: AsyncConnection, source: SourcePolicy, ticket: str
 async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, source: SourcePolicy,
                                processing: Processing, approval: str | None, *,
                                embeddings: EmbeddingProvider, model: str, dimensions: int,
-                               expected_published: int | None = None, production_database: str | None = None) -> dict:
+                               expected_published: int | None = None, production_database: str | None = None, objects=None) -> dict:
     auto = processing.auto_admission
     if auto:
         if approval is not None:
@@ -191,8 +193,12 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
             await disable(conn, source.id)
             return source_report(source, catalog, [], sampled=False, processing=processing)
         ticket = approval_id(source, catalog, processing)
-        policy = sha256(json.dumps([source.fingerprint(), processing.fingerprint, model, dimensions,
-                                   index_signature()]).encode()).hexdigest()
+        if objects is not None and auto:
+            ticket = sha256((ticket + objects.bucket).encode()).hexdigest()
+        inputs = [source.fingerprint(), processing.fingerprint, model, dimensions, index_signature()]
+        if objects:
+            inputs.append(objects.bucket)
+        policy = sha256(json.dumps(inputs).encode()).hexdigest()
         state = (await conn.execute(text("SELECT fingerprint, enabled FROM kb_p3_sources WHERE source_id = :source"),
                                     {"source": source.id})).mappings().one_or_none()
         if approval is not None and approval != ticket:
@@ -239,6 +245,14 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
             if same_policy and active.get(document_id) == (document.content_hash, reasons, prepared_hash):
                 unchanged += 1
                 continue
+            if objects is not None and not document.quarantined and not document.report.get("sensitive_categories"):
+                raw = connector.fetch(document.ref)
+                if raw.content_hash != document.content_hash:
+                    raise ConnectorError("source_changed")
+                images = parse_document(raw, source).images
+                paths = await asyncio.to_thread(objects.archive, raw, images)
+                for block in document.blocks:
+                    block.metadata["object_paths"] = paths
             await publish(conn, document, source, embeddings, model, dimensions, prepared_hash=prepared_hash)
             updated += 1
 
@@ -246,7 +260,10 @@ async def synchronize_postgres(engine: AsyncEngine, connector: LocalFolder, sour
         if final_catalog.issues:
             await disable(conn, source.id)
             return source_report(source, final_catalog, [], sampled=False, processing=processing)
-        if ticket != approval_id(source, final_catalog, processing):
+        final_ticket = approval_id(source, final_catalog, processing)
+        if objects is not None and auto:
+            final_ticket = sha256((final_ticket + objects.bucket).encode()).hexdigest()
+        if ticket != final_ticket:
             raise ConnectorError("source_changed")
         report.update(status="synchronized", sync={"updated": updated, "unchanged": unchanged,
                       "withdrawn": len(withdrawn), "active_blocks": sum(len(doc.blocks) for doc in eligible.values())})

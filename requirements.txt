@@ -4,3 +4,6 @@ python-docx==1.2.0
 pydantic-settings==2.16.3
 langchain-openai==1.8.5
 langchain-postgres==0.0.19
+pypdfium2==5.15.2
+Pillow==13.0.0
+minio==7.2.20

@@ -22,7 +22,8 @@ from src.kb.domain import ProviderUnavailable
 from src.kb.enrich import load_processing
 from src.kb.migration import mapping_plan
 from src.kb.ocr import Tesseract
-from src.kb.parsing.word import InvalidWord, parse_word
+from src.kb.parsing.word import InvalidWord
+from src.kb.parsing.formats import parse_document
 from src.kb.postgres_sync import database_url, synchronize_postgres
 from src.kb.providers.pg_hybrid import PgHybridIndex
 from src.kb.providers.replay import Recording, ReplayProvider
@@ -136,7 +137,7 @@ def extract_media(connector: LocalFolder, source: SourcePolicy, document_id: str
     if ref is None:
         raise ConnectorError("unknown_document")
     try:
-        parsed = parse_word(connector.fetch(ref))
+        parsed = parse_document(connector.fetch(ref), source)
     except InvalidWord as error:
         raise ConnectorError("word_parse_failed") from error
     output.mkdir(mode=0o700)

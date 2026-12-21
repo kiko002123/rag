@@ -24,6 +24,7 @@ class SourcePolicy(BaseModel):
     doc_type: Literal["case", "manual", "faq", "sop", "other"]
     release_gate: Literal["published_only", "allow_unknown"] = "published_only"
     include: list[ShortText] = Field(default_factory=lambda: ["*.docx"])
+    published_hashes: dict[str, str] = Field(default_factory=dict)
     exclude: list[ShortText] = Field(default_factory=list)
     restricted: list[ShortText] = Field(default_factory=list)
     minimum_chars: int = Field(default=1, ge=1)
@@ -45,6 +46,8 @@ class SourcePolicy(BaseModel):
 
     def fingerprint(self) -> str:
         excluded = {"project_search_key"} if self.project_search_key is None else set()
+        if not self.published_hashes:
+            excluded.add("published_hashes")
         value = json.dumps(self.model_dump(exclude=excluded), sort_keys=True, ensure_ascii=False).encode("utf-8")
         return sha256(value).hexdigest()
 
