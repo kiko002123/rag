@@ -43,7 +43,7 @@ async function main() {
     for (const [name, question, reset] of cases) {
       if (reset) await page.click("#reset");
       await page.fill("#question", question);
-      const posted = page.waitForResponse(r => r.url() === url + "/ask");
+      const posted = page.waitForResponse(r => r.url() === url + "/dialogue/ask");
       const started = performance.now();
       await page.click("#send");
       const response = await posted;

@@ -14,17 +14,16 @@ from app.pilot_config import CONFIG
 from src.kb.answer_trace import current_events
 from src.kb.providers.deepseek import parse_content, request_body
 from src.kb.domain import ProviderUnavailable
-from tools.diagnose.llm import SESSION_LIMIT
 from tools.diagnose.dialogue import MeteredReplay, cache_path, local_target, POLICY
 
 HERE = Path(__file__).resolve().parent
 BASE_URL = CONFIG["deepseek_trial"]["approved_base_url"]
-REQUEST_LIMIT = min(SESSION_LIMIT, CONFIG["deepseek_trial"]["request_limit"])
+REQUEST_LIMIT = None
 
 
 
 @contextmanager
-def connection(target, limit):
+def connection(target, limit, *, qwen=False):
     if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*@[A-Za-z0-9][A-Za-z0-9.-]*", target):
         raise ValueError("SSH destination must be user@host")
     worker = (HERE / "deepseek_remote.py").read_bytes()
@@ -44,7 +43,7 @@ def connection(target, limit):
 
     try:
         process.stdin.write(worker)
-        state = exchange({"approved_base_url": BASE_URL, "limit": limit})
+        state = exchange({"approved_base_url": BASE_URL, "limit": limit, "qwen": qwen, "requested_model": CONFIG["chat"]["model"]})
         if (state.get("ready") is not True or state.get("base_url") != BASE_URL
                 or not re.fullmatch(r"deepseek-[a-zA-Z0-9._-]{1,64}", state.get("model", ""))):
             raise ProviderUnavailable("Remote provider configuration not accepted")
@@ -64,7 +63,7 @@ def connection(target, limit):
 
 class DeepSeekChat:
     def __init__(self, send, model, limit=REQUEST_LIMIT):
-        if not 1 <= limit <= REQUEST_LIMIT:
+        if limit is not None and limit < 1:
             raise ValueError("request limit")
         self.send, self.model, self.limit = send, model, limit
         self.records = []
@@ -75,7 +74,7 @@ class DeepSeekChat:
         async with self.lock:
             if self.trial_error:
                 raise ProviderUnavailable("Trial stopped")
-            if len(self.records) >= self.limit:
+            if self.limit is not None and len(self.records) >= self.limit:
                 self.trial_error = "本轮试用请求次数已用完，请停止试用。"
                 raise ProviderUnavailable("Trial limit reached")
             row = {"attempt": len(self.records) + 1}
@@ -115,7 +114,7 @@ def trial(send, model, limit, evidence, *, replay_only=False):
         yield meter
 
     def inspect_page(url):
-        return subprocess.run(["node", str(HERE / "deepseek_trial.cjs"), url, str(evidence), str(limit)],
+        return subprocess.run(["node", str(HERE / "deepseek_trial.cjs"), url, str(evidence), str(limit or 5)],
                               timeout=280, check=False).returncode
 
     try:
@@ -126,14 +125,13 @@ def trial(send, model, limit, evidence, *, replay_only=False):
     finally:
         if evidence:
             (evidence / "requests.json").write_text(json.dumps(provider.records, indent=2) + "\n", encoding="utf-8")
-        print(f"本次调用 {meter.count}，回放 {meter.hits}，本机剩余 {POLICY['budget_at_start'] - meter.used()} 次"
-              f"（含预留 {POLICY['reserve']} 次）。试用服务已停止。", flush=True)
+        print(f"本次调用 {meter.count}，回放 {meter.hits}，本机累计 {POLICY['pre_ledger_attempts'] + meter.used()} 次。试用服务已停止。", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--evidence", type=Path)
-    parser.add_argument("--limit", type=int, choices=range(1, REQUEST_LIMIT + 1), default=REQUEST_LIMIT)
+    parser.add_argument("--limit", type=int, default=REQUEST_LIMIT)
     parser.add_argument("--check-connection", action="store_true")
     parser.add_argument("--replay-only", action="store_true")
     parser.add_argument("--dialogue", action="store_true", help="explicit launch of the approved synthetic trial")
@@ -149,7 +147,7 @@ def main():
         print(f"已核对测试机配置。中转平台 {BASE_URL}，模型 {model}。", flush=True)
         if args.check_connection:
             return 0
-        print(f"最多 {args.limit} 次，可能计费。测试机向中转平台发送密钥用于鉴权、模拟问题与前文、系统提示、输出格式和合成证据。")
+        print(f"本次上限 {args.limit or "不限"}，可能计费。测试机向中转平台发送密钥用于鉴权、模拟问题与前文、系统提示、输出格式和合成证据。")
         print("请勿输入真实资料。Ctrl+C 退出。已发请求不可撤回。")
         if not args.dialogue and (not sys.stdin.isatty() or input("已取得本次联调授权才输入 YES，回车取消：").strip() != "YES"):
             return 2

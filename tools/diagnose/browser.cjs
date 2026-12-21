@@ -64,7 +64,7 @@ async function run(browser, width) {
   await page.route("**/*", route => {
     const req = route.request();
     if (new URL(req.url()).origin !== url) return route.abort();
-    if (req.url() === url + "/ask" && fault) {
+    if (req.url() === url + "/dialogue/ask" && fault) {
       if (fault === "offline") return route.abort("internetdisconnected");
       return route.continue({ headers: { ...req.headers(), "x-synthetic-fault": fault } });
     }
@@ -119,7 +119,7 @@ async function run(browser, width) {
   }
   async function turn(text) {
     const count = await page.evaluate(() => window.observed.length);
-    const pending = page.waitForRequest(r => r.url() === url + "/ask");
+    const pending = page.waitForRequest(r => r.url() === url + "/dialogue/ask");
     if (text === "@选择") {
       await last.locator("summary").click();
       await last.locator("[data-continue]").first().click();

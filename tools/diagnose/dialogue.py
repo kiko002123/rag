@@ -12,7 +12,7 @@ from src.kb.providers.deepseek import request_body
 from src.kb.providers.replay import request_key
 
 POLICY = CONFIG["deepseek_trial"]
-CEILING = POLICY["budget_at_start"] - POLICY["reserve"]
+
 
 
 def cache_path():
@@ -24,8 +24,8 @@ def cache_path():
 
 class MeteredReplay:
     """Reserve before sending. Failed or interrupted calls never release a paid slot."""
-    def __init__(self, chat, path, *, limit, ceiling=CEILING, replay_only=False):
-        if not 1 <= limit <= POLICY["round_limit"] or not 0 <= ceiling <= CEILING:
+    def __init__(self, chat, path, *, limit=None, ceiling=None, replay_only=False):
+        if (limit is not None and limit < 1) or (ceiling is not None and ceiling < 0):
             raise ValueError("invalid trial budget")
         self.chat, self.path, self.limit, self.ceiling = chat, path, limit, ceiling
         self.replay_only = replay_only
@@ -61,7 +61,7 @@ class MeteredReplay:
             if self.replay_only:
                 self.error = "这条输入没有匹配的合成录制，本轮没有调用模型。"
                 raise ProviderUnavailable("Replay miss")
-            if self.count >= self.limit or db.execute("SELECT count(*) FROM attempts").fetchone()[0] >= self.ceiling:
+            if ((self.limit is not None and self.count >= self.limit) or (self.ceiling is not None and self.used() >= self.ceiling)):
                 self.error = "本次调用预算已用完，仍可演练已有录制。"
                 raise ProviderUnavailable("Trial limit")
             if isinstance(getattr(self.chat, "trial_error", None), str) and self.chat.trial_error:

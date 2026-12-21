@@ -118,7 +118,7 @@ def serve(browser, *, chat_session=None, label=None, inspect_page=None):
 
             @app.middleware("http")
             async def observe(request, call_next):
-                if request.url.path != "/ask":
+                if request.url.path not in ("/ask", "/dialogue/ask"):
                     return await call_next(request)
                 row = {"validation": 0, "fault": request.headers.get("x-synthetic-fault", "")}
                 token = active.set(row)

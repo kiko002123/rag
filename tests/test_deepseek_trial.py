@@ -14,7 +14,7 @@ from tools.diagnose.deepseek_trial import BASE_URL, DeepSeekChat, request_body
 
 
 MESSAGES = [("system", "合成规则"), ("human", "虚构问题")]
-MODEL = "deepseek-v4.1-flash-1017"
+MODEL = "deepseek-v4.1-flash-1214"
 ENV = ('AI_PROVIDER="deepseek"\nAI_API_KEY=placeholder\nAI_EMBEDDING_MODEL=local\n'
        f'AI_MODEL={MODEL}\nAI_BASE_URL=https://api.aihubs.vip/v1\n')
 ANSWER = {"status": "clarify", "message": "需要确认现象", "checks": [], "missing_information": ["哪张报表？"]}

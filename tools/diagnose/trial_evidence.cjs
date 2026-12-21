@@ -22,7 +22,7 @@ async function run() {
       const transcript = { label, width, turns: [], http: [] };
       const send = async (text, status) => {
         await page.fill("#question", text);
-        const posted = () => page.waitForResponse(r => r.url() === url + "/ask");
+        const posted = () => page.waitForResponse(r => r.url() === url + "/dialogue/ask");
         const first = posted();
         await page.click("#send");
         let response = await first;

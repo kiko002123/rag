@@ -63,27 +63,78 @@ def generate(key, url, body):
         conn.close()
 
 
+def qwen_config():
+    # Read only the retained RAG provider binding. Do not export its key over SSH.
+    import subprocess
+    template = '{{range .Config.Env}}{{println .}}{{end}}'
+    lines = subprocess.check_output(['docker', 'inspect', '--format', template,
+                                     'ops-rag-ui-app-1']).decode().splitlines()
+    values = dict(line.split("=", 1) for line in lines if line.startswith("RAG_EMBEDDING_") and "=" in line)
+    endpoint = urlsplit(values["RAG_EMBEDDING_BASE_URL"])
+    if (endpoint.scheme != "https" or not re.fullmatch(r"[a-z0-9-]+\.cn-beijing\.maas\.aliyuncs\.com", endpoint.netloc)
+            or endpoint.path.rstrip("/") != "/compatible-mode/v1"
+            or values["RAG_EMBEDDING_MODEL"] != "text-embedding-v4"):
+        raise ValueError("unapproved embedding settings")
+    return endpoint.netloc, values["RAG_EMBEDDING_API_KEY"]
+
+
+def embed(binding, texts):
+    host, key = binding
+    if not isinstance(texts, list) or not 1 <= len(texts) <= 10 or not all(type(x) is str for x in texts):
+        raise ValueError("batch")
+    body = {"model": "text-embedding-v4", "dimensions": 512, "input": texts, "encoding_format": "float"}
+    conn = http.client.HTTPSConnection(host, timeout=30, context=ssl.create_default_context())
+    try:
+        conn.request("POST", "/compatible-mode/v1/embeddings", body=json.dumps(body).encode(),
+                     headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        response = conn.getresponse()
+        if response.status != 200:
+            try:
+                failure = json.loads(response.read(16384))
+                reason = failure.get("error", failure).get("code", "")
+            except Exception:
+                reason = ""
+            return {"http": response.status, "code": reason if re.fullmatch(r"[A-Za-z.0-9_-]{1,64}", str(reason)) else "unknown"}
+        rows = sorted(json.loads(response.read(512000))["data"], key=lambda row: row["index"])
+        if ([r["index"] for r in rows] != list(range(len(texts))) or
+                any(len(r["embedding"]) != 512 or not all(type(n) in (float, int) for n in r["embedding"]) for r in rows)):
+            raise ValueError("shape")
+        return {"http": 200, "vectors": [r["embedding"] for r in rows]}
+    finally:
+        conn.close()
+
+
 def main():
     try:
         handshake = json.loads(sys.stdin.buffer.readline(1024))
         with open("/opt/mw/.env", encoding="utf-8-sig") as env:
             key, url, model = settings(env, handshake["approved_base_url"])
+        binding = qwen_config() if handshake.get("qwen") is True else None
         limit = handshake["limit"]
-        if type(limit) is not int or not 1 <= limit <= 6:
+        requested = handshake.get("requested_model", model)
+        if requested != model and requested != "deepseek-v4.1-flash-1214":
+            raise ValueError("model")
+        model = requested
+        if limit is not None and (type(limit) is not int or limit < 1):
             raise ValueError("budget")
     except Exception:
         print('{"ready":false}', flush=True)
         return
     print(json.dumps({"ready": True, "base_url": url, "model": model}), flush=True)
-    for _ in range(limit):
+    while limit is None or limit > 0:
+        if limit is not None:
+            limit -= 1
         raw = sys.stdin.buffer.readline(262144)
         if not raw:
             break
         try:
             data = json.loads(raw)
-            if data.get("model") != model or data.get("response_format") != {"type": "json_object"}:
+            if binding and "embed" in data:
+                result = embed(binding, data["embed"])
+            elif data.get("model") != model or data.get("response_format") != {"type": "json_object"}:
                 raise ValueError("outside_scope")
-            result = generate(key, url, data)
+            else:
+                result = generate(key, url, data)
         except Exception as exc:
             result = {"http": 0, "error": type(exc).__name__}
         print(json.dumps(result, ensure_ascii=True), flush=True)

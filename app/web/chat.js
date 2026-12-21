@@ -16,6 +16,7 @@ const statusLabels = {
 };
 
 let history = [];
+let previous = null;
 // Presentation history stays in this tab. Showing a step does not mean the user completed it.
 const presented = new Set();
 let selectedSource = null;
@@ -56,6 +57,7 @@ function post(path, data, signal) {
 
 function updateControls() {
   send.disabled = activeRequest !== null;
+  document.querySelector("#stop").hidden = !activeRequest;
   for (const control of thread.querySelectorAll("[data-continue]")) {
     control.disabled = send.disabled || control.closest(".turn") !== currentTurn?.node;
   }
@@ -65,7 +67,7 @@ function currentPayload() {
   const question = history.at(-1);
   const prior = history.slice(0, -1);
   const context = prior.length > 5 ? [prior[0], ...prior.slice(-4)] : prior;
-  return { question, context, selected_source_id: selectedSource };
+  return { question, context, selected_source_id: selectedSource, previous };
 }
 
 function startTurn(label) {
@@ -91,7 +93,7 @@ async function previewSource(id) {
     sourceContent.replaceChildren(
       element("h3", source.title),
       element("p", [source.case_id, source.section].join(" · ")),
-      element("p", source.source_file + " · 正文块 " + source.block_start + "–" + source.block_end, "muted"),
+      element("p", source.source_file + " · " + (/\.pdf$/i.test(source.source_file) ? "页 " : /\.(md|txt)$/i.test(source.source_file) ? "行 " : "正文块 ") + source.block_start + "–" + source.block_end, "muted"),
       element("p", source.text, "source-text"),
     );
   } catch (error) {
@@ -107,7 +109,7 @@ function relatedCases(turn, candidates) {
   const list = element("div", "", "related-list");
   for (const candidate of candidates) {
     const card = element("article", "", "case");
-    const excerpt = candidate.text.split("\n").slice(1).join(" ").trim() || candidate.text;
+    const excerpt = candidate.text.trim();
     card.append(
       element("h3", candidate.title),
       element("p", [candidate.case_id, candidate.section].join(" · "), "muted"),
@@ -170,6 +172,12 @@ function renderAnswer(turn, answer) {
     presented.add(key);
     return true;
   });
+  previous = {
+    answer_id: answer.answer_id,
+    questions: answer.status === "clarify" ? answer.missing_information.slice(0, 2) : [],
+    options: answer.options || [],
+    given: answer.checks.map(check => check.action).filter(text => text.length <= 1000).slice(0, 6)
+  };
   const repeated = answer.checks.length && !fresh.length;
   const response = turn.response;
   response.replaceChildren(
@@ -185,7 +193,7 @@ function renderAnswer(turn, answer) {
       const citations = element("div", "", "actions");
       for (const id of new Set(check.source_ids)) {
         const reference = candidates.get(id);
-        const label = reference ? "查看出处 · " + reference.case_id + " · " + reference.section : "查看出处";
+        const label = reference ? "查看出处 · " + reference.title + " · " + reference.section : "查看出处";
         citations.append(button(label, () => previewSource(id)));
       }
       item.append(citations);
@@ -199,6 +207,19 @@ function renderAnswer(turn, answer) {
     const list = element("ul");
     for (const item of answer.missing_information) list.append(element("li", item));
     gap.append(list);
+    if (answer.status === "clarify") {
+      const choices = element("div", "", "actions");
+      for (const label of [...(answer.options || []), "先按最常见情况给我"]) {
+        const choose = button(label, () => {
+          if (turn !== currentTurn || activeRequest) return;
+          input.value = label;
+          composer.requestSubmit();
+        });
+        choose.dataset.continue = "";
+        choices.append(choose);
+      }
+      gap.append(choices);
+    }
     response.append(gap);
   }
   if (answer.candidates.length) response.append(relatedCases(turn, answer.candidates));
@@ -213,7 +234,7 @@ async function loadAnswer(turn) {
   requestStatus.textContent = "正在处理";
   updateControls();
   try {
-    const answer = await post("/ask", turn.payload, controller.signal);
+    const answer = await post("/dialogue/ask", turn.payload, controller.signal);
     if (!controller.signal.aborted) renderAnswer(turn, answer);
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -235,6 +256,19 @@ async function loadAnswer(turn) {
   }
 }
 
+document.querySelector("#stop").addEventListener("click", () => {
+  if (!activeRequest || !currentTurn) return;
+  activeRequest.abort();
+  activeRequest = null;
+  const turn = currentTurn;
+  if (!turn.payload.selected_source_id || turn.submitted) history.pop();
+  if (!input.value) input.value = turn.submitted || turn.payload.question;
+  turn.response.replaceChildren(element("p", "已停止等待，可以编辑后重发。"));
+  requestStatus.textContent = "";
+  updateControls();
+  input.focus();
+});
+
 document.querySelector("#example").addEventListener("click", (event) => {
   input.value = event.currentTarget.textContent;
   input.focus();
@@ -244,9 +278,13 @@ composer.addEventListener("submit", (event) => {
   event.preventDefault();
   const question = input.value.trim();
   if (!question || activeRequest) return;
-  history.push(question);
+  const ordinal = question.match(/^(?:选|是)?第?([一二三四五1-5])(?:个|种|项|条)?[。！]?$/);
+  const selected = ordinal && previous?.options["一二三四五12345".indexOf(ordinal[1]) % 5];
+  history.push(selected || question);
   input.value = "";
-  void loadAnswer(startTurn(question));
+  const turn = startTurn(question);
+  turn.submitted = question;
+  void loadAnswer(turn);
   input.focus();
 });
 
@@ -264,6 +302,7 @@ document.querySelector("#reset").addEventListener("click", () => {
   activeRequest = null;
   currentTurn = null;
   history = [];
+  previous = null;
   presented.clear();
   selectedSource = null;
   thread.replaceChildren();

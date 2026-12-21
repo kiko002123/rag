@@ -19,7 +19,7 @@ async function run() {
         await page.click("#reset");
         await page.fill("#question", text);
       }
-      const next = page.waitForResponse(r => r.url() === url + "/ask");
+      const next = page.waitForResponse(r => r.url() === url + "/dialogue/ask");
       if (text) await page.click("#send");
       else await page.getByRole("button", {name:"重试", exact:true}).click();
       const http = await next;
