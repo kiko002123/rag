@@ -1,8 +1,8 @@
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const base = "http://127.0.0.1:18091";
-const dir = "docs/demo/B11";
+const base = process.argv.includes("--aiops") ? "http://127.0.0.1:18092" : "http://127.0.0.1:18091";
+const dir = process.argv.includes("--aiops") ? "docs/demo/B11-Qwen37" : "docs/demo/B11";
 fs.mkdirSync(dir, {recursive:true});
 (async () => {
   const browser = await chromium.launch({channel:"msedge"});

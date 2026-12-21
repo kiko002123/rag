@@ -33,7 +33,14 @@ def connection(target, limit, *, qwen=False):
                "/usr/libexec/platform-python -ISB -c 'import sys;exec(sys.stdin.buffer.read(%d))'" % len(worker)]
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
+    import threading
+    transport = threading.Lock()
+
     def exchange(data):
+        with transport:
+            return request(data)
+
+    def request(data):
         process.stdin.write(json.dumps(data, ensure_ascii=True).encode("ascii") + b"\n")
         process.stdin.flush()
         line = process.stdout.readline(512000)
@@ -43,7 +50,7 @@ def connection(target, limit, *, qwen=False):
 
     try:
         process.stdin.write(worker)
-        state = exchange({"approved_base_url": BASE_URL, "limit": limit, "qwen": qwen, "requested_model": CONFIG["chat"]["model"]})
+        state = exchange({"approved_base_url": BASE_URL, "limit": limit, "qwen": qwen, "embedding_model": CONFIG["embedding"]["model"], "requested_model": CONFIG["chat"]["model"]})
         if (state.get("ready") is not True or state.get("base_url") != BASE_URL
                 or not re.fullmatch(r"deepseek-[a-zA-Z0-9._-]{1,64}", state.get("model", ""))):
             raise ProviderUnavailable("Remote provider configuration not accepted")
@@ -70,6 +77,9 @@ class DeepSeekChat:
         self.lock = asyncio.Lock()
         self.trial_error = None
 
+    def body(self, messages):
+        return request_body(messages, self.model)
+
     async def ainvoke(self, messages):
         async with self.lock:
             if self.trial_error:
@@ -84,7 +94,7 @@ class DeepSeekChat:
             self.records.append(row)
             start = perf_counter()
             try:
-                result = await asyncio.to_thread(self.send, request_body(messages, self.model))
+                result = await asyncio.to_thread(self.send, self.body(messages))
                 for field in ("http", "model", "upstream_ms", "finish", "usage", "error"):
                     if field in result:
                         row[field] = result[field]

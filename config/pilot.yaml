@@ -7,13 +7,14 @@ provider:
   timeout_seconds: 30
   timeout_max_seconds: 60
 embedding:
-  model: text-embedding-v4
+  model: qwen3.7-text-embedding
   dim: 512
   batch_size: 10
   check_context_length: false
   encoding_format: float
   max_retries: 0
 deepseek_trial:
+  b11_max_tokens: 2400
   approved_base_url: https://api.aihubs.vip/v1
   # No default quota. Only synthetic calls use the historical local ledger.
   pre_ledger_attempts: 26

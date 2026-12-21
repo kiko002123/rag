@@ -36,6 +36,13 @@ from tools.diagnose.dialogue import MeteredReplay, cache_path
 from tools.diagnose.quality import examples
 
 
+class TrialChat(DeepSeekChat):
+    def body(self, messages):
+        payload = super().body(messages)
+        payload["max_tokens"] = CONFIG["deepseek_trial"]["b11_max_tokens"]
+        return payload
+
+
 class Qwen:
     def __init__(self, send):
         self.send = send
@@ -49,7 +56,7 @@ class Qwen:
                 self.calls += 1
                 out = await asyncio.to_thread(self.send, {"embed": texts[start:start + 10]})
                 if out.get("http") != 200:
-                    print(json.dumps({"embedding_http": out.get("http"),"quota":int(out.get("code")=="insufficient_quota")}))
+                    print(json.dumps({"embedding_http": out.get("http"),"code":out.get("code","unknown"),"quota":int(out.get("code")=="insufficient_quota")}))
                     raise ProviderUnavailable("embedding unavailable")
                 vectors.extend(out["vectors"])
         return vectors
@@ -106,28 +113,61 @@ async def check(args, folder, engine, embeddings, model, chat):
         return
     objects = ObjectStore.configured() if args.minio else None
 
-    async def sync():
-        return await synchronize_postgres(engine, loader, gate, processing, None,
-            embeddings=embeddings, model=model, dimensions=512, objects=objects)
-    result = await sync()
-    print(json.dumps(result.get("published_summary",{})), flush=True)
-    if result.get("status") != "synchronized" or not result["sync"]["active_blocks"]:
-        raise ValueError("sync")
-    second = await sync()
-    if second["sync"]["updated"]:
-        raise ValueError("unstable")
-    ocr = Counter()
-    for item in result["documents"]:
-        ocr.update(item.get("image_status",{}).get("ocr_counts",{}))
-    async with engine.connect() as conn:
-        rows = (await conn.execute(text("""SELECT count(distinct source_file),
-            count(distinct source_file) filter (where langchain_metadata ? 'object_paths'),
-            count(distinct langchain_metadata->>'location_unit')
-            FROM rag_chunks WHERE embedding_model=:m"""),{"m":model})).one()
-    print(json.dumps(dict(indexed=rows[0], with_objects=rows[1], position_units=rows[2],
-                          repeat_updates=second["sync"]["updated"],ocr=ocr)),flush=True)
-    if not args.demo and (not ocr["auto_approved"] or rows[2] != 2 or (objects and not rows[1])):
-        raise ValueError("ocr or archive")
+    if args.aiops:
+        from src.kb.aiops_sync import publish
+        from src.kb.parsing.formats import parse_document
+        from src.kb.sync import automatic_source
+        gate = automatic_source(gate)
+        catalog = loader.scan(gate)
+        if catalog.issues or catalog.restricted:
+            raise ValueError("catalog")
+        docs = prepare_source(loader,gate,catalog.refs,processing)
+        docs = [d for d in docs if d.eligible and d.report.get("release_status")=="published"]
+
+        archives = {}
+        for d in docs:
+            if not objects or d.quarantined or d.report.get("sensitive_categories"):
+                continue
+            raw = loader.fetch(d.ref)
+            if raw.content_hash != d.content_hash:
+                raise ValueError("source changed")
+            images = parse_document(raw,gate).images
+            paths = await asyncio.to_thread(objects.archive,raw,images)
+            positions = {i.digest:i.position for i in images}
+            archives[d.ref.document_id] = {k:(v,positions.get(k)) for k,v in paths.items()}
+        if loader.scan(gate) != catalog:
+            raise ValueError("catalog changed")
+        updated = await publish(engine,gate.id,docs,embeddings,model,archives)
+        repeat = await publish(engine,gate.id,docs,embeddings,model,archives)
+        print(json.dumps(dict(indexed=len(docs),blocks=sum(len(d.blocks) for d in docs),
+                              with_objects=len(archives),new_batch=updated,repeat_updates=repeat)),flush=True)
+        if not docs:
+            raise ValueError("no published documents")
+        if repeat:
+            raise ValueError("unstable")
+    else:
+        async def sync():
+            return await synchronize_postgres(engine, loader, gate, processing, None,
+                embeddings=embeddings, model=model, dimensions=512, objects=objects)
+        result = await sync()
+        print(json.dumps(result.get("published_summary",{})), flush=True)
+        if result.get("status") != "synchronized" or not result["sync"]["active_blocks"]:
+            raise ValueError("sync")
+        second = await sync()
+        if second["sync"]["updated"]:
+            raise ValueError("unstable")
+        ocr = Counter()
+        for item in result["documents"]:
+            ocr.update(item.get("image_status",{}).get("ocr_counts",{}))
+        async with engine.connect() as conn:
+            rows = (await conn.execute(text("""SELECT count(distinct source_file),
+                count(distinct source_file) filter (where langchain_metadata ? 'object_paths'),
+                count(distinct langchain_metadata->>'location_unit')
+                FROM rag_chunks WHERE embedding_model=:m"""),{"m":model})).one()
+        print(json.dumps(dict(indexed=rows[0], with_objects=rows[1], position_units=rows[2],
+                              repeat_updates=second["sync"]["updated"],ocr=ocr)),flush=True)
+        if not args.demo and (not ocr["auto_approved"] or rows[2] != 2 or (objects and not rows[1])):
+            raise ValueError("ocr or archive")
     app = api.create_app()
     state = app.state
     state.cases = CaseStore(engine,SimpleNamespace(embedding_model=model,embedding_dimensions=512,embeddings=lambda:embeddings))
@@ -138,11 +178,12 @@ async def check(args, folder, engine, embeddings, model, chat):
         import uvicorn
         from starlette.middleware.trustedhost import TrustedHostMiddleware
         from starlette.responses import Response
-        state.diagnostic_inspector = True
+        state.diagnostic_inspector = not args.demo
         state.llm_trial = not args.offline
-        state.trial_label = ("DeepSeek 1214 · " + ("本地测试向量" if args.local_index else "Qwen 向量")
-                             + " · 合成库 · " + ("仅回放" if args.replay else "仅限虚构信息，问题和历史会外发"))
-        await state.cases.initialize_feedback()
+        state.trial_label = ("DeepSeek 1214 · " + ("本地测试向量" if args.local_index else "Qwen3.7 向量")
+                             + (" · 脱敏验证库 · " if args.demo else " · 合成库 · ") + ("仅回放" if args.replay else "仅限虚构信息，问题和历史会外发"))
+        if not args.aiops:
+            await state.cases.initialize_feedback()
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
 
         @app.middleware("http")
@@ -153,29 +194,44 @@ async def check(args, folder, engine, embeddings, model, chat):
             response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
             return response
 
-        print("http://127.0.0.1:18091", flush=True)
-        await uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=18091,
+        port = (18093 if args.demo else 18092) if args.aiops else 18091
+        print(f"http://127.0.0.1:{port}", flush=True)
+        await uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port,
                             lifespan="off", access_log=False, log_level="error")).serve()
         return
     if args.demo:
-        docs = prepare_source(loader,gate,loader.list_documents(gate),processing)
-        tasks = [[x.direct()] for x in examples(docs)]
+        if not args.aiops:
+            docs = prepare_source(loader,gate,loader.list_documents(gate),processing)
+        cases = examples(docs)
+        tasks = [[x.direct()] for x in cases]
         if not tasks:
             raise ValueError("no examples")
     else:
         tasks = [["报表没数据了，怎么办？","星桥日报整张空白","说错了，只有西区少了几条记录","已经核对了区域筛选范围，正常，下一步呢？"],
                  ["海棠月报数字对不上，怎么查？"],["请直接修改数据库"],["月报装订需要什么纸张？"]]
     counts = Counter()
+    if args.demo:
+        counts.update({"tasks":len(cases),"reference_questions":sum(bool(x.gold) for x in cases)})
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://localhost") as client:
-        for task in tasks:
+        for number,task in enumerate(tasks):
             previous = None
             for i, question in enumerate(task):
                 response = await client.post("/dialogue/ask",json=dict(question=question,context=task[:i],previous=previous))
-                if response.status_code != 200:
-                    counts["errors"] += 1
+                error = response.status_code != 200
+                data = response.json()["detail"] if error else response.json()
+                counts["errors" if error else data["status"]] += 1
+                if args.demo:
+                    ranks = [j for j,candidate in enumerate(data["candidates"],1)
+                             if candidate["chunk_id"] in cases[number].gold]
+                    counts["same_document_top3"] += any(
+                        row["chunk_id"] in {b.chunk_id for doc in docs if doc.ref.document_id==cases[number].key
+                                            for b in doc.blocks} for row in data["candidates"][:3])
+                    counts["reference_in_candidates"] += bool(ranks)
+                    counts["hit_at_3"] += bool(ranks and min(ranks)<=3)
+                    cited = {k for step in data.get("checks",[]) for k in step["source_ids"]}
+                    counts["reference_cited"] += bool(cited & cases[number].gold)
+                if error:
                     continue
-                data = response.json()
-                counts[data["status"]] += 1
                 if not args.demo:
                     print(json.dumps(dict(turn=i,status=data["status"],options=data["options"],steps=[s["action"] for s in data["checks"]],questions=data["missing_information"]),ensure_ascii=False))
                 if data["status"]=="clarify" and len(data["missing_information"])>2:
@@ -190,6 +246,10 @@ async def check(args, folder, engine, embeddings, model, chat):
                         if src.status_code!=200 or not any(c["chunk_id"]==key and src.json()["text"]==c["text"] for c in data["candidates"]):
                             raise ValueError("source")
                         counts["valid_citations"]+=1
+    if args.demo:
+        for record in chat.records:
+            for event in record.get("validation",[]):
+                counts["validation_"+event["reason"]] += 1
     print(json.dumps(counts))
     if counts["errors"]:
         raise ValueError("generation")
@@ -198,19 +258,52 @@ async def check(args, folder, engine, embeddings, model, chat):
 async def run(args):
     if args.inspect:
         return await check(args, ROOT.parent/"demo", None, None, None, None)
-    url=database_url(os.environ["B11_DATABASE_URL"])
+    if args.server:
+        from tools.diagnose.aiops_database import server_database
+        with server_database(local_target()) as url:
+            return await run_db(args,url)
+    from sqlalchemy.engine import make_url
+    url=(make_url if args.aiops else database_url)(os.environ["B11_DATABASE_URL"])
+    return await run_db(args,url)
+
+
+async def run_db(args,url):
     expected = "rag_p3_test_b11" + ("_demo" if args.demo else
                                    "_local" if args.minio and args.local_index else
                                    "_offline" if args.local_index else "")
-    if url.database!=expected or url.host!="127.0.0.1":
+    if args.aiops:
+        expected="aiops_rag"
+    if url.drivername!="postgresql+psycopg" or url.database!=expected or url.host!="127.0.0.1":
         raise ValueError("wrong database")
-    engine=create_async_engine(url,hide_parameters=True)
+    source = "b11-demo" if args.demo else "b11-synthetic"
+    connect_args = {"options":"-c aiops.source="+source} if args.aiops else {}
+    engine=create_async_engine(url,hide_parameters=True,connect_args=connect_args)
     try:
+        if args.server:
+            async with engine.connect() as conn:
+                ok = await conn.scalar(text("""SELECT current_database()='aiops_rag'
+                    AND current_user='aiops_rag_app' AND current_setting('aiops.source')=:source
+                    AND obj_description('rag_chunks'::regclass,'pg_class') LIKE 'B1.1/001 %'"""),{"source":source})
+                if not ok:
+                    raise ValueError("database verification")
+                print('{"server_verified":1}',flush=True)
+                if args.verify:
+                    rows = (await conn.execute(text("""SELECT count(DISTINCT langchain_metadata->>'kb_document_id'),
+                        count(*), count(t.chunk_id), count(*) FILTER (WHERE vector_dims(embedding)=512),
+                        count(*) FILTER (WHERE langchain_metadata->>'kb_source_id'<>:source),
+                        count(*) FILTER (WHERE embedding_model=:model)
+                        FROM rag_chunks c LEFT JOIN kb_p4_terms t ON t.chunk_id=c.langchain_id"""),
+                        {"source":source, "model":CONFIG["embedding"]["model"]})).one()
+                    print(json.dumps(dict(documents=rows[0],chunks=rows[1],terms=rows[2],
+                                          correct_dimension=rows[3],foreign_rows=rows[4],model_match=rows[5])),flush=True)
+                    if not rows[0] or rows[4] or len({rows[1],rows[2],rows[3],rows[5]})!=1:
+                        raise ValueError("stored index verification")
+                    return
         with TemporaryDirectory() as tmp, (nullcontext((None,CONFIG["chat"]["model"])) if args.offline or args.replay else
                  connection(local_target(), None, qwen=not args.local_index)) as (send, model):
             local=LocalPreview(512)
             embedding=local if args.local_index else Qwen(send)
-            chat=local if args.offline else DeepSeekChat(send,model)
+            chat=local if args.offline else (TrialChat if args.aiops else DeepSeekChat)(send,model)
             if not args.demo and not args.offline:
                 chat=MeteredReplay(chat,cache_path(),replay_only=args.replay)
             try:
@@ -228,6 +321,9 @@ async def run(args):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
+    parser.add_argument("--verify",action="store_true")
+    parser.add_argument("--server",action="store_true")
+    parser.add_argument("--aiops",action="store_true")
     parser.add_argument("--local-index",action="store_true")
     parser.add_argument("--offline",action="store_true")
     parser.add_argument("--inspect",action="store_true")
@@ -236,15 +332,21 @@ if __name__=="__main__":
     parser.add_argument("--demo",action="store_true")
     parser.add_argument("--minio",action="store_true")
     args=parser.parse_args()
+    if args.verify and (not args.server or args.serve or args.minio):
+        parser.error("verify requires server scope")
+    if args.server:
+        if args.inspect or args.local_index:
+            parser.error("server requires live Qwen")
+        args.aiops = True
     if args.inspect:
         args.demo = True
-    if (args.demo and (args.local_index or args.minio or args.serve)
+    if (args.demo and (args.local_index or args.minio or (args.serve and not args.aiops))
         or (args.offline or args.replay) and not args.local_index or args.offline and args.replay):
         parser.error("incompatible isolation options")
     try:
         asyncio.run(run(args),loop_factory=asyncio.SelectorEventLoop)
     except Exception as error:
-        if not args.demo:
+        if not args.demo and not args.server:
             import traceback
             traceback.print_exc()
         print(json.dumps({"failure":type(error).__name__}))

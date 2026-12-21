@@ -72,7 +72,7 @@ class MeteredReplay:
         return None
 
     async def ainvoke(self, messages):
-        body = request_body(messages, self.chat.model)
+        body = self.chat.body(messages) if callable(getattr(type(self.chat), "body", None)) else request_body(messages, self.chat.model)
         digest = request_key("synthetic/deepseek", (POLICY["approved_base_url"], body))
         async with self.lock:
             try:

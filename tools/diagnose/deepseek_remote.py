@@ -63,26 +63,33 @@ def generate(key, url, body):
         conn.close()
 
 
-def qwen_config():
-    # Read only the retained RAG provider binding. Do not export its key over SSH.
-    import subprocess
-    template = '{{range .Config.Env}}{{println .}}{{end}}'
-    lines = subprocess.check_output(['docker', 'inspect', '--format', template,
-                                     'ops-rag-ui-app-1']).decode().splitlines()
-    values = dict(line.split("=", 1) for line in lines if line.startswith("RAG_EMBEDDING_") and "=" in line)
+def qwen_config(lines):
+    required = {"RAG_EMBEDDING_BASE_URL", "AI_EMBEDDING_MODEL", "AI_EMBEDDING_DIMENSIONS", "EMBEDDING_API_KEY"}
+    values = {}
+    for line in lines:
+        name, _, value = line.strip().partition("=")
+        name = name.strip()
+        if name in required:
+            if name in values:
+                raise ValueError("duplicate embedding configuration")
+            values[name] = value.strip().strip("'\"")
+    if set(values) != required:
+        raise ValueError("incomplete embedding configuration")
     endpoint = urlsplit(values["RAG_EMBEDDING_BASE_URL"])
     if (endpoint.scheme != "https" or not re.fullmatch(r"[a-z0-9-]+\.cn-beijing\.maas\.aliyuncs\.com", endpoint.netloc)
-            or endpoint.path.rstrip("/") != "/compatible-mode/v1"
-            or values["RAG_EMBEDDING_MODEL"] != "text-embedding-v4"):
+            or endpoint.path.rstrip("/") != "/compatible-mode/v1" or endpoint.query or endpoint.fragment
+            or values["AI_EMBEDDING_MODEL"] != "qwen3.7-text-embedding"
+            or values["AI_EMBEDDING_DIMENSIONS"] != "512"
+            or not re.fullmatch("[!-~]+", values["EMBEDDING_API_KEY"])):
         raise ValueError("unapproved embedding settings")
-    return endpoint.netloc, values["RAG_EMBEDDING_API_KEY"]
+    return endpoint.netloc, values["EMBEDDING_API_KEY"], values["AI_EMBEDDING_MODEL"]
 
 
 def embed(binding, texts):
-    host, key = binding
+    host, key, model = binding
     if not isinstance(texts, list) or not 1 <= len(texts) <= 10 or not all(type(x) is str for x in texts):
         raise ValueError("batch")
-    body = {"model": "text-embedding-v4", "dimensions": 512, "input": texts, "encoding_format": "float"}
+    body = {"model": model, "dimensions": 512, "input": texts, "encoding_format": "float"}
     conn = http.client.HTTPSConnection(host, timeout=30, context=ssl.create_default_context())
     try:
         conn.request("POST", "/compatible-mode/v1/embeddings", body=json.dumps(body).encode(),
@@ -95,7 +102,10 @@ def embed(binding, texts):
             except Exception:
                 reason = ""
             return {"http": response.status, "code": reason if re.fullmatch(r"[A-Za-z.0-9_-]{1,64}", str(reason)) else "unknown"}
-        rows = sorted(json.loads(response.read(512000))["data"], key=lambda row: row["index"])
+        payload = json.loads(response.read(512000))
+        if payload.get("model") != model:
+            raise ValueError("unexpected embedding model")
+        rows = sorted(payload["data"], key=lambda row: row["index"])
         if ([r["index"] for r in rows] != list(range(len(texts))) or
                 any(len(r["embedding"]) != 512 or not all(type(n) in (float, int) for n in r["embedding"]) for r in rows)):
             raise ValueError("shape")
@@ -108,8 +118,11 @@ def main():
     try:
         handshake = json.loads(sys.stdin.buffer.readline(1024))
         with open("/opt/mw/.env", encoding="utf-8-sig") as env:
-            key, url, model = settings(env, handshake["approved_base_url"])
-        binding = qwen_config() if handshake.get("qwen") is True else None
+            lines = list(env)
+            key, url, model = settings(lines, handshake["approved_base_url"])
+        binding = qwen_config(lines) if handshake.get("qwen") is True else None
+        if binding and binding[2] != handshake.get("embedding_model"):
+            raise ValueError("model mismatch")
         limit = handshake["limit"]
         requested = handshake.get("requested_model", model)
         if requested != model and requested != "deepseek-v4.1-flash-1214":
