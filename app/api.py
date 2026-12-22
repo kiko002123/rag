@@ -414,6 +414,12 @@ def trial_answer(data, candidates: list[Candidate]) -> Answer:
     return complete
 
 
+def observation_options(text: str) -> list[str]:
+    from src.kb.enrich import SENTENCES
+    return [line for part in SENTENCES.split(text) if (line := part.strip())
+            and separate_observation(line, text) and not trial_privileged(line)][:2]
+
+
 def guard_answer(answer: Answer, candidates: list[Candidate], body: ChatQuestion, *,
                  trial=False, preview=False) -> Answer:
     """Validate before rendering, with no raw turns, entity values or IDs in the trace."""
@@ -548,6 +554,8 @@ async def _answer_question(body: ChatQuestion, request: Request, metrics: AskMet
     if dialogue or local_preview:
         for item, candidate in zip(evidence, candidates, strict=True):
             item.update(title=candidate.title, section=candidate.section)
+            if getattr(request.app.state, "show_safe_observations", False) and candidate._needs_privilege:
+                item["allowed_observations"] = observation_options(candidate.text)
     if search:
         for item in evidence:
             parent = search.parents.get(item["id"])

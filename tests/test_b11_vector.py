@@ -15,6 +15,14 @@ class VectorConfig(unittest.TestCase):
         self.assertTrue(request["messages"][0]["content"].startswith(before["messages"][0]["content"]))
         self.assertEqual(request["messages"][1],before["messages"][1])
 
+    def test_restricted_source_has_only_independent_exact_checks(self):
+        from app.api import observation_options
+        from src.kb.enrich import PRIVILEGED_REPLY
+        safe = "核对合成报表日期"
+        self.assertEqual(observation_options(safe+"\n"+PRIVILEGED_REPLY), [safe])
+        self.assertEqual(observation_options(PRIVILEGED_REPLY), [])
+        self.assertEqual(observation_options("修改数据库"), [])
+
     def test_binding_only_from_new_settings(self):
         lines = ["EMBEDDING_API_KEY=placeholder", "AI_EMBEDDING_DIMENSIONS=512",
                  "AI_EMBEDDING_MODEL=qwen3.7-text-embedding",

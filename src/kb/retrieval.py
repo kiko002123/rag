@@ -35,6 +35,7 @@ class RetrievalConfig(BaseModel):
     result_limit: int = Field(ge=1, le=20)
     rrf_k: int = Field(ge=1, le=120)
     per_case: int = Field(ge=1, le=2)
+    nested_companions: int = Field(default=0, ge=0, le=2)
     case_backfill: Literal["off", "steps"] = "off"
     parent_context_chars: int = Field(ge=100, le=4000)
     parent_context: bool
@@ -135,11 +136,40 @@ def step_map(anchors: list[RankedChunk], steps: list[RankedChunk]) -> dict:
     return result
 
 
+def nested_evidence(anchor: RankedChunk, rows: list[RankedChunk]) -> list[RankedChunk]:
+    """B1.1 only. Require one unambiguous child group under a named scenario."""
+    from src.kb.parsing.word import HEADING_KINDS, normalized_heading
+
+    root = section_key(anchor)[-1]
+    if not root or not all(case_key(anchor)) or anchor.metadata.get("section_kind") != "symptom":
+        return []
+    groups = {}
+    for row in rows:
+        if case_key(row) != case_key(anchor):
+            continue
+        parent = section_key(row)[-1]
+        ancestor, _, group = parent.rpartition(" / ")
+        if ancestor != root or not group:
+            continue
+        kind = row.metadata.get("section_kind")
+        if kind == "symptom":
+            return []
+        if kind in ("steps", "diagnosis"):
+            groups.setdefault(group, {}).setdefault(kind, row)
+    if len(groups) != 1:
+        return []
+    group, kinds = next(iter(groups.items()))
+    if HEADING_KINDS.get(normalized_heading(group)) != "steps" and len(kinds) != 2:
+        return []
+    return [kinds[k] for k in ("steps", "diagnosis") if k in kinds]
+
+
 class CandidateIndex(Protocol):
     async def vector(self, vector: list[float], scope: QueryScope, limit: int) -> list[RankedChunk]: ...
     async def keyword(self, terms: Terms, scope: QueryScope, limit: int) -> list[RankedChunk]: ...
     async def parents(self, chunks: list[RankedChunk]) -> dict[str, str]: ...
     async def related_steps(self, anchors: list[RankedChunk], scope: QueryScope) -> list[RankedChunk]: ...
+    async def related_sections(self, anchors: list[RankedChunk], scope: QueryScope) -> list[RankedChunk]: ...
     async def source(self, chunk_id: UUID, model: str): ...
 
 
@@ -233,11 +263,23 @@ class HybridRetriever:
         missing = [hit for hit in symptoms if section_key(hit) not in steps]
         if missing:
             steps.update(step_map(missing, await self.index.related_steps(missing, scope)))
+        nested = {}
+        if self.config.nested_companions:
+            unresolved = [h for h in missing if section_key(h) not in steps]
+            if unresolved:
+                rows = await self.index.related_sections(unresolved, scope)
+                for h in unresolved:
+                    if evidence := nested_evidence(h, rows):
+                        nested[section_key(h)] = evidence[:self.config.nested_companions]
         selected = []
         for head in heads.values():
             selected.append(head)
+            selected.extend(nested.get(section_key(head), ()))
             if step := steps.get(section_key(head)):
                 selected.append(step)
+        # A nested companion follows its own anchor, even outside initial recall.
+        if nested:
+            return selected
         # Membership is by case. Keep the fusion order for all independently
         # recalled chunks so a companion does not outrank a stronger action.
         positions = {hit.id: n for n, hit in enumerate(ranked)}

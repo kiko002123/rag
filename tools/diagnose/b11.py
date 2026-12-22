@@ -40,6 +40,13 @@ class TrialChat(DeepSeekChat):
     def body(self, messages):
         payload = super().body(messages)
         payload["max_tokens"] = CONFIG["deepseek_trial"]["b11_max_tokens"]
+        payload["messages"][0]["content"] += (
+            "\n简短作答，最多两项有原文支持的只读核对。不要复述长段材料或输出推理。"
+            "保留原文实体与限制条件，不能把特权操作改写为普通动作。没有安全依据时只说明缺口。"
+            "来源带 allowed_observations 时，只能从这个列表选择与当前问题直接相关的独立只读核对，"
+            "将其逐字复制到 action，不增删标点，只引用该来源。空列表不能支持动作。"
+            "不得为了给动作跳过适用条件，message 只说明判断，不复述操作。"
+        )
         return payload
 
 
@@ -173,7 +180,13 @@ async def check(args, folder, engine, embeddings, model, chat):
     state.cases = CaseStore(engine,SimpleNamespace(embedding_model=model,embedding_dimensions=512,embeddings=lambda:embeddings))
     state.chat = chat
     state.local_preview = args.offline
-    install(state,PgHybridIndex(engine),model,"hybrid",storage="postgres")
+    index = PgHybridIndex(engine)
+    install(state,index,model,"hybrid",storage="postgres")
+    if args.aiops:
+        state.show_safe_observations = True
+        cfg = state.retrieval.config
+        state.retrieval.config = cfg.model_validate({
+            **cfg.model_dump(), "nested_companions": CONFIG["deepseek_trial"]["nested_companions"]})
     if args.serve:
         import uvicorn
         from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -226,6 +239,14 @@ async def check(args, folder, engine, embeddings, model, chat):
                     counts["same_document_top3"] += any(
                         row["chunk_id"] in {b.chunk_id for doc in docs if doc.ref.document_id==cases[number].key
                                             for b in doc.blocks} for row in data["candidates"][:3])
+                    own = next(doc for doc in docs if doc.ref.document_id == cases[number].key)
+                    ids = [row["chunk_id"] for row in data["candidates"]]
+                    kinds = {"symptom":1,"steps":2,"diagnosis":3,"cause":4}
+                    layout = {b.chunk_id:kinds.get(b.metadata["section_kind"],5) for b in own.blocks}
+                    print(json.dumps(dict(number=number+1, gold=[layout[k] for k in sorted(cases[number].gold)],
+                        order=[layout.get(k,0) for k in ids], ranks=ranks,
+                        status=502 if error else {"answered":1,"clarify":2,"insufficient_evidence":3}[data["status"]],
+                        checks=len(data.get("checks",[])))),flush=True)
                     counts["reference_in_candidates"] += bool(ranks)
                     counts["hit_at_3"] += bool(ranks and min(ranks)<=3)
                     cited = {k for step in data.get("checks",[]) for k in step["source_ids"]}

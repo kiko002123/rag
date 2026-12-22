@@ -148,6 +148,13 @@ class MemoryIndex:
                 ranked.append((-len(exact.intersection(stored.exact)), -count, key))
         return [self.rows[key] for _, _, key in sorted(ranked)[:limit]]
 
+    async def related_sections(self, anchors, scope):
+        docs = {row.metadata.get("kb_document_id") for row in anchors}
+        return sorted((row for row in self.rows.values() if self.matches(row, scope)
+                       and row.metadata.get("kb_document_id") in docs
+                       and row.metadata.get("section_kind") in ("steps", "diagnosis", "symptom")),
+                      key=lambda row: (row.metadata["block_start"], row.id))
+
     async def related_steps(self, anchors, scope):
         eligible = [hit for hit in self.rows.values() if self.matches(hit, scope)
                     and hit.metadata.get("section_kind") == "steps"]

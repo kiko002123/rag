@@ -15,6 +15,7 @@ embedding:
   max_retries: 0
 deepseek_trial:
   b11_max_tokens: 2400
+  nested_companions: 2
   approved_base_url: https://api.aihubs.vip/v1
   # No default quota. Only synthetic calls use the historical local ledger.
   pre_ledger_attempts: 26

@@ -41,7 +41,7 @@ def effective(state=None):
             "candidate_limit": ask if legacy else cfg.candidate_limit,
             "result_limit": ask if legacy else cfg.result_limit,
             "answer_limit": ask if legacy else min(ask, cfg.result_limit, cfg.candidate_limit),
-            "per_case": None if legacy else cfg.per_case,
+            "per_case": None if legacy else max(cfg.per_case, 1 + cfg.nested_companions),
             "case_backfill": cfg.case_backfill if profile != "vector" else "off",
             "parent_context": not legacy and cfg.parent_context,
             "rerank": profile in {"filtered", "rerank"} and rerank}
