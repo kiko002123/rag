@@ -139,7 +139,7 @@ function change(){run(async()=>{await call('auth/password',{old:old.value,passwo
 <p v-for="(v,k) in detail.stats.ocr">OCR · {{k}} {{v}}</p>
 <p v-for="v in detail.versions">版本 {{v.version}} · {{v.status==='active'?'当前生效':'历史版本'}} · {{new Date(v.created_at).toLocaleString()}}</p>
 <p>文件摘要 {{detail.digest}}</p><p v-if="detail.stats.previous">将替换 V{{detail.stats.previous}}，旧版在发布成功前仍然生效。</p>
-<pre v-if="detail.preview">{{detail.preview}}</pre>
+<div class="excerpt" v-if="detail.preview">{{detail.preview}}</div>
 <template v-if="admin&&detail.state==='review'">
 <p>上方为可用片段预览，最多 4000 字符。请核实完整文件，发布后所有成员可阅读，编辑可查看受限操作原文。</p>
 <label><input type="checkbox" v-model="allowed"> 已核实此版本可发布，授权合规内容用于百炼向量化和 DeepSeek 问答</label>
@@ -187,7 +187,7 @@ button:disabled{opacity:.48;cursor:default}
 .job span{background:#f2f5f9;border-radius:8px;padding:4px 9px;font-size:13px}
 .job .published{color:#157451;background:#e6f7f1}.job .review{color:#875514;background:#fff5df}.job .failed,.job .blocked{color:#ac372b;background:#fff0ed}
 .reviewCard{width:min(660px,95vw);max-height:90dvh;overflow:auto}
-pre,.pending{max-height:230px;overflow:auto;padding:12px;white-space:pre-wrap;background:#f4f7fb;margin:12px 0}
+.excerpt,.pending{max-height:230px;overflow:auto;padding:12px;white-space:pre-wrap;background:#f4f7fb;margin:12px 0}
 input:not([type=checkbox]):not([type=file]){display:block;width:100%;margin:14px 0;cursor:text}
 input[type=checkbox]{accent-color:var(--blue);width:17px;height:17px;vertical-align:middle}
 input[role=switch]{appearance:none;background:#c1cad9;border-radius:20px;width:38px;height:22px;padding:3px;cursor:pointer}

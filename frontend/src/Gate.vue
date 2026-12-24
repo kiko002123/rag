@@ -4,9 +4,9 @@ import {Layers} from 'lucide-vue-next'
 import {call,identify} from './account'
 import App from './App.vue'
 const me=ref<any>(),status=ref<any>(),name=ref(''),password=ref(''),error=ref(''),busy=ref(false)
-const match=location.hash.match(/^#\/(setup|invite)\/([A-Za-z0-9_-]{40,60})$/)
+const gate=defineProps<{bootstrap:RegExpMatchArray|null}>()
+const match=gate.bootstrap
 const token=ref(match?.[2]||''),signup=ref(!!match)
-if(match)history.replaceState(null,'','/')
 onMounted(async()=>{
  try{
   status.value=await call('auth/status')
