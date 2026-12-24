@@ -13,7 +13,7 @@ def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-async def publish(engine, source, documents, embeddings, model, archives):
+async def publish(engine, source, documents, embeddings, model, archives, readings=None):
     if source not in {"b11-synthetic", "b11-demo"} or engine.url.database != "aiops_rag":
         raise ValueError("database or corpus")
     accepted = [d for d in documents if d.eligible and d.report.get("release_status") == "published"]
@@ -33,9 +33,20 @@ async def publish(engine, source, documents, embeddings, model, archives):
         if scope[:2] != ("aiops_rag", source) or not (scope[2] or "").startswith("B1.1/001 "):
             raise ValueError("unexpected scope")
         await query("SELECT pg_advisory_xact_lock(hashtextextended(:source,0))", source=source)
+        async def persist_readings():
+            if readings is None:
+                return
+            from src.kb.reader import save_reading
+            for d in accepted:
+                doc = d.ref.document_id
+                v = (await query("""SELECT version FROM kb_document_version WHERE document_id=:id
+                     AND content_hash=:h AND status='active'""",id=doc,h=d.content_hash)).scalar_one()
+                await save_reading(conn,doc,v,readings[doc])
+
         old = (await query("""SELECT b.fingerprint FROM kb_embedding_index b JOIN kb_source s USING(source_id)
             WHERE b.source_id=:source AND active AND enabled""", source=source)).scalar()
         if old == digest and (await query("SELECT count(*) FROM rag_chunks")).scalar() == len(blocks):
+            await persist_readings()
             return 0
 
         vectors = await embeddings.aembed_documents([b.embedding_text or b.text for b in blocks]) if blocks else []
@@ -104,4 +115,5 @@ async def publish(engine, source, documents, embeddings, model, archives):
             raise ValueError("publication count")
         await query("INSERT INTO kb_sync_job(job_id,batch_id,documents,chunks) VALUES(:job,:b,:docs,:n)",
                     job=uuid4(),b=batch,docs=len(records),n=len(blocks))
+        await persist_readings()
         return 1

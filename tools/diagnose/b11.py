@@ -131,21 +131,28 @@ async def check(args, folder, engine, embeddings, model, chat):
         docs = prepare_source(loader,gate,catalog.refs,processing)
         docs = [d for d in docs if d.eligible and d.report.get("release_status")=="published"]
 
-        archives = {}
+        from src.kb.reader import projection
+        archives, readings = {}, {}
+        if args.server and not objects:
+            objects = ObjectStore.configured()
         for d in docs:
-            if not objects or d.quarantined or d.report.get("sensitive_categories"):
+            if not objects:
                 continue
             raw = loader.fetch(d.ref)
             if raw.content_hash != d.content_hash:
                 raise ValueError("source changed")
-            images = parse_document(raw,gate).images
+            parsed = parse_document(raw,gate)
+            images = parsed.images
             paths = await asyncio.to_thread(objects.archive,raw,images)
+            readings[d.ref.document_id] = projection(d,raw,parsed,paths)
+            if d.quarantined or d.report.get("sensitive_categories"):
+                continue
             positions = {i.digest:i.position for i in images}
             archives[d.ref.document_id] = {k:(v,positions.get(k)) for k,v in paths.items()}
         if loader.scan(gate) != catalog:
             raise ValueError("catalog changed")
-        updated = await publish(engine,gate.id,docs,embeddings,model,archives)
-        repeat = await publish(engine,gate.id,docs,embeddings,model,archives)
+        updated = await publish(engine,gate.id,docs,embeddings,model,archives,readings if args.server else None)
+        repeat = await publish(engine,gate.id,docs,embeddings,model,archives,readings if args.server else None)
         print(json.dumps(dict(indexed=len(docs),blocks=sum(len(d.blocks) for d in docs),
                               with_objects=len(archives),new_batch=updated,repeat_updates=repeat)),flush=True)
         if not docs:

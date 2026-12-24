@@ -53,6 +53,8 @@ class PreparedDocument:
     signature: frozenset[str] = frozenset()
     duplicates: list[str] = field(default_factory=list)
     parents: dict[str, str] = field(default_factory=dict)
+    reading_blocks: list = field(default_factory=list, repr=False)
+    reading_headings: dict = field(default_factory=dict, repr=False)
     ocr_drafts: dict[str, dict] = field(default_factory=dict, repr=False)
     quarantined: list[dict] = field(default_factory=list)
 
@@ -282,6 +284,7 @@ def prepare_images(result: PreparedDocument, source: SourcePolicy, document: Par
                         if processing.block_review:
                             clues[section].append(safe)
                             generated[section].append(image.position)
+                            result.reading_blocks.append(WordBlock(section,image.position,"ocr",safe))
                         else:
                             result.ocr_drafts[image.digest] = {"position": image.position, "text": safe,
                                                              "confidence": found.confidence, "status": status}
@@ -332,6 +335,8 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
     system = scrub(document.metadata.get("system") or source.system or "")
     case_id = scrub(document.metadata.get("document_number") or stem, document_id[:8])
     sections = {section.key: section for section in document.report.sections}
+    result.reading_blocks = list(blocks)
+    result.reading_headings = {k: (v.position, scrub(v.title, "待复核标题")) for k,v in sections.items()}
     groups = defaultdict(list)
     for block in blocks:
         groups[block.section].append(block)
