@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 from fastapi.responses import StreamingResponse
 from app import workspace
+from src.kb.edition import visible
 import re
 from uuid import UUID
 from contextlib import asynccontextmanager
@@ -80,6 +81,7 @@ async def protect(req:Request,call_next):
 
 BASE=""" FROM kb_reading r JOIN kb_document_version v USING(document_id,version)
  JOIN kb_document d USING(document_id)
+ LEFT JOIN kb_edition e ON (e.document_id=r.document_id AND e.version=r.version AND e.content_hash=v.content_hash)
  WHERE d.source_id=:s AND v.status='active' AND EXISTS
  (SELECT FROM rag_chunks c WHERE c.langchain_metadata->>'kb_document_id'=r.document_id
  AND c.langchain_metadata->>'source_version'=r.version::text)"""
@@ -92,7 +94,7 @@ async def rows(sql,**params):
 
 @app.get("/api/books")
 async def books():
-    items=await rows("""SELECT r.document_id AS id,v.title,r.version,r.format,v.doc_type,v.created_at,
+    items=await rows("""SELECT r.document_id AS id,coalesce(e.payload->>'title',v.title) AS title,r.version,r.format,v.doc_type,v.created_at,
         (SELECT langchain_metadata->>'system' FROM rag_chunks WHERE langchain_metadata->>'kb_document_id'=r.document_id LIMIT 1) AS system,
         (SELECT count(*) FROM jsonb_each(r.attachments) a WHERE a.key!='source' AND a.value->>'allowed'='true') AS images,
         (SELECT left(p->>'md',140) FROM jsonb_array_elements(r.segments) p WHERE p->>'kind'='text' LIMIT 1) AS excerpt
@@ -108,14 +110,21 @@ async def book(doc):
 
 
 @app.get("/api/books/{doc}")
-async def read(doc:str):
-    row=await book(doc)
-    row["available"]=[k for k,v in row.pop("attachments").items() if v["allowed"]]
+async def read(doc:str,request:Request):
+    data=await rows("SELECT r.document_id,r.version,r.format,r.attachments,e.payload "+BASE+" AND r.document_id=:doc",doc=doc)
+    if not data or not data[0]["payload"]:
+        raise HTTPException(404)
+    row=data[0]
+    elevated=getattr(request.state,"role","viewer") in ("editor","admin")
+    row.update(visible(row.pop("payload"),elevated))
+    row["available"]=[k for k,v in row.pop("attachments").items() if v["allowed"] and (k!="source" or elevated)]
     return row
 
 
 @app.get("/api/files/{doc}/{version}/{asset}")
-async def file(doc:str,version:int,asset:str):
+async def file(doc:str,version:int,asset:str,request:Request):
+    if asset=="source" and getattr(request.state,"role","viewer") not in ("editor","admin"):
+        raise HTTPException(404)
     r=await book(doc)
     meta=r["attachments"].get(asset,{})
     if version!=r["version"] or not meta.get("allowed") or not meta["path"].startswith(f"rag-b11/{source}/{doc}/"):

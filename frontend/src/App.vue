@@ -65,14 +65,51 @@ function save(){if(loaded.value)try{localStorage.setItem(prefix(),JSON.stringify
 function go(path:string){if(narrow.value)side.value=false;router.push('/'+path)}
 function favorite(id:string){favorites.value=favorites.value.includes(id)?favorites.value.filter(x=>x!==id):[id,...favorites.value];save()}
 function start(id=''){failed.value=null;if(busy.value)stop();if(current.value)drafts.set(current.value.id,q.value);current.value=null;scope.value=id;q.value='';book.value=null;tab.value='chat';go('');nextTick(()=>box.value?.focus())}
-function close(){seq++;if(full.value)go('books');book.value=null;focus.value=null;toc.value=false}
+function close(){seq++;if(full.value)go(focus.value&&current.value?'chat/'+current.value.id:'books');book.value=null;focus.value=null;toc.value=false}
 async function read(id:string,c:any=null){
  let n=++seq;if(book.value?.document_id!==id)book.value=null
  try{let b=await api('books/'+id);if(n!==seq)return
  if(c?.version&&Number(c.version)!==b.version)return toast('引用版本已经变更，请重新提问')
- book.value=b;focus.value=c;toc.value=false;if(narrow.value)side.value=false
- await nextTick();reader.value?.scrollTo(0,0);reader.value?.querySelector('.hit')?.scrollIntoView({block:'center'})
+ inDoc.value='';fold.value.clear();percent.value=0;active.value=-1;book.value=b;focus.value=c;toc.value=false;if(narrow.value)side.value=false
+ await nextTick();reader.value?.scrollTo(0,0)
+ const hit=reader.value?.querySelector('.hit');if(hit){const d=hit.querySelector('details');if(d)d.open=true;hit.scrollIntoView({block:'center'})}
+ else if(full.value&&!c){const saved=Number(sessionStorage.getItem(prefix()+id+b.version)??-1);if(saved>=0)jump(saved)}
  }catch(e:any){toast(e.message)}
+}
+const inDoc=ref(''),index=ref(0),active=ref(-1),percent=ref(0),fold=ref(new Set<number>()),zoomScale=ref(false)
+const sectionsList=computed(()=> (book.value?.segments||[]).map((p:any,i:number)=>({...p,i})).filter((p:any)=>p.level))
+const tree=computed(()=>{
+ const all=sectionsList.value,shown=[]
+ let hide=100
+ for(let j=0;j<all.length;j++){
+  const p=all[j];if(p.level>hide)continue
+  shown.push({...p,branch:all[j+1]?.level>p.level})
+  hide=fold.value.has(p.i)?p.level:100
+ }
+ return shown
+})
+const found=computed(()=>!book.value||!inDoc.value.trim()?[]:book.value.segments.flatMap((p:any,i:number)=>p.kind!=='image'&&p.md.toLowerCase().includes(inDoc.value.trim().toLowerCase())?[i]:[]))
+function findStep(n:number){if(found.value.length){index.value=(index.value+n+found.value.length)%found.value.length;jump(found.value[index.value])}}
+watch(inDoc,()=>{index.value=0;if(inDoc.value)findStep(0)})
+function step(n:number){
+ const list=sectionsList.value
+ const j=list.findIndex((p:any)=>p.i===active.value)
+ const target=list[j+n];if(target)jump(target.i)
+}
+function progress(){
+ const r=reader.value;if(!r||!book.value)return
+ percent.value=Math.min(100,Math.round(100*r.scrollTop/Math.max(1,r.scrollHeight-r.clientHeight)))
+ const top=r.getBoundingClientRect().top
+ const list=sectionsList.value
+ let lo=0,hi=list.length
+ while(lo<hi){
+  const mid=(lo+hi)>>1
+  if((document.getElementById('part'+list[mid].i)?.getBoundingClientRect().top??Infinity)<=top+85)lo=mid+1
+  else hi=mid
+ }
+ const selected=lo?list[lo-1].i:-1
+ if(active.value!==selected){active.value=selected;nextTick(()=>document.querySelector('.toc .current')?.scrollIntoView({block:'nearest'}))}
+ if(full.value&&!focus.value&&selected>=0)sessionStorage.setItem(prefix()+book.value.document_id+book.value.version,String(selected))
 }
 function position(p:any){return focus.value&&p.position<=focus.value.block_end&&p.end>=focus.value.block_start}
 function file(k:string){return '/api/files/'+book.value.document_id+'/'+book.value.version+'/'+k}
@@ -122,7 +159,7 @@ async function related(){if(!term.value.trim())return;const n=++searchId;searchi
 function manage(s:any,del=false){if(del){if(confirm('删除这段本机对话？')){sessions.value=sessions.value.filter(x=>x.id!==s.id);if(current.value===s)start()}}else{const t=prompt('重命名',s.title);if(t?.trim())s.title=t.trim()}save()}
 function clearLocal(){if(confirm('清除当前知识库在本机保存的对话和收藏？')){current.value=null;drafts.clear();sessions.value=[];favorites.value=[];save();modal.value='';start()}}
 function cite(a:any,key:string){return a.candidates.find((x:any)=>x.chunk_id===key)}
-function jump(i:number){toc.value=false;nextTick(()=>reader.value?.querySelector('#part'+i)?.scrollIntoView())}
+function jump(i:number){toc.value=false;nextTick(()=>{const el=reader.value?.querySelector('#part'+i);const d=el?.querySelector('details');if(d)d.open=true;el?.scrollIntoView()})}
 function askBook(action=''){const id=book.value.document_id;start(id);q.value=action;nextTick(()=>box.value?.focus())}
 function downloadMd(){
  const a=document.createElement('a')
@@ -196,14 +233,29 @@ function fill(text:string){q.value=text;box.value?.focus()}
 <section v-if="book" class="book" :class="{full}">
 <header><button @click="close" title="返回"><ArrowLeft v-if="full"/><X v-else/></button><strong>{{full?'文档阅读':'引用原文'}}</strong><button v-if="!full||narrow" title="目录" @click="toc=!toc"><List/></button><button title="收藏" @click="favorite(book.document_id)"><Star :class="{gold:favorites.includes(book.document_id)}"/></button><button v-if="!full" @click="go('read/'+book.document_id)" title="打开完整文档"><Expand/></button><button @click="askBook()" class="primary"><MessageSquare/>问本文</button></header>
 <div class="reading">
-<nav v-show="toc||(full&&!narrow)" class="toc"><b>文档目录</b><template v-for="(p,i) in book.segments"><button v-if="p.level" :style="{paddingLeft:Math.max(0,p.level-2)*12+'px'}" @click="jump(Number(i))">{{p.md.replace(/^#+ /,'')}}</button></template><p v-if="!book.segments.some((p:any)=>p.level)">文档没有标题</p></nav>
-<div class="paper" ref="reader"><div class="sheet"><small>知识库　/　{{book.format.toUpperCase()}}　/　版本 {{book.version}}</small><h1>{{book.title}}</h1>
-<div class="options"><a v-if="book.available.includes('source')" :href="file('source')"><Download/>原件</a><small v-else>原件待复核</small><button @click="copy(book.markdown)">复制 Markdown</button><button @click="downloadMd">下载 .md</button><button @click="askBook('总结一下本文')">全文总结</button><button @click="askBook('请根据本文分析原因')">原因分析</button><button @click="askBook('本文有哪些可执行的只读核对步骤？')">提取步骤</button><button @click="askBook('本文有哪些需要注意的风险？')">查看风险</button></div>
-<div v-for="(p,i) in book.segments" :id="'part'+i" :class="['part',p.kind,{hit:position(p)}]">
-<template v-if="p.kind==='image'"><img v-if="book.available.includes(imageKey(p))" :src="file(imageKey(p))" loading="lazy" @click="zoom=file(imageKey(p))" alt="原文插图，点击放大"><small v-else>此图待复核，暂不展示</small></template><Md v-else :text="p.md"/>
-</div></div></div></div></section>
+<nav v-show="toc||(full&&!narrow)" class="toc"><b>文档目录</b>
+<div v-for="p in tree" :key="p.i" :style="{paddingLeft:Math.max(0,p.level-2)*10+'px'}" :class="['branch',{current:p.i===active}]">
+<button v-if="p.branch" @click="fold.has(p.i)?fold.delete(p.i):fold.add(p.i)" title="展开或折叠">{{fold.has(p.i)?'＋':'−'}}</button>
+<button @click="jump(p.i)">{{p.md.replace(/^#+ /,'')}}</button></div>
+<p v-if="!tree.length">文档没有标题</p></nav>
+<div class="pageColumn"><div class="readerBar"><Search/><input v-model="inDoc" placeholder="查找本文" aria-label="查找本文" @keydown.enter="findStep(1)">
+<template v-if="inDoc"><small>{{found.length?index+1:0}}/{{found.length}}</small><button @click="findStep(-1)">上处</button><button @click="findStep(1)">下处</button><button @click="inDoc=''"><X/></button></template>
+<template v-else><button @click="step(-1)" :disabled="active<=sectionsList[0]?.i">上一章</button><button @click="step(1)" :disabled="!tree.length||active===sectionsList.at(-1)?.i">下一章</button><small>{{percent}}%</small></template>
+<i :style="{width:percent+'%'}"></i></div>
+<div class="paper" ref="reader" @scroll.passive="progress"><div class="sheet"><small>知识库　/　{{book.format.toUpperCase()}}　/　归档版本 {{book.version}}</small><h1>{{book.title}}</h1>
+<div class="facts" v-if="book.edition||book.segments.some((p:any)=>p.kind==='notice'||p.kind==='cover')">
+<span v-if="book.edition">{{book.edition}}</span><template v-for="p in book.segments"><span v-if="p.kind==='notice'||(p.kind==='cover'&&!p.md.includes(book.edition||'∞'))">{{p.md}}</span></template>
+</div>
+<p class="limitNote" v-if="book.limited">部分段落已按阅读权限省略，以 … 标识。</p>
+<p class="warning" v-if="book.restricted">本文含受限操作记录，仅供授权阅读。请按所在单位的操作流程办理。</p>
+<div class="options"><a v-if="book.available.includes('source')" :href="file('source')"><Download/>原件</a><small v-else title="原件未获下载授权或仍在复核">阅读版</small><button @click="copy(book.markdown)">复制 Markdown</button><button @click="downloadMd">下载 .md</button><button @click="askBook('总结一下本文')">全文总结</button><button @click="askBook('请根据本文分析原因')">原因分析</button><button @click="askBook('本文有哪些可执行的只读核对步骤？')">提取步骤</button><button @click="askBook('本文有哪些需要注意的风险？')">查看风险</button></div>
+<div v-for="(p,i) in book.segments" :id="'part'+i" :key="book.document_id+i" :class="['part',p.kind,{hit:position(p),matched:found[index]===Number(i),controlled:p.protected}]">
+<span v-if="p.kind==='hidden'" title="此段不在当前阅读权限内" aria-label="受限段落">•••</span>
+<details v-else-if="p.kind==='meta'||p.kind==='ocr'"><summary>{{p.label||'图片识别文字'}}<small>展开查看</small></summary><Md :text="p.md"/></details>
+<template v-else-if="p.kind==='image'"><img v-if="book.available.includes(imageKey(p))" :src="file(imageKey(p))" loading="lazy" @click="zoomScale=false;zoom=file(imageKey(p))" alt="原文插图，点击放大"><small v-else class="imgHeld">插图待复核</small></template><template v-else><strong v-if="p.label">{{p.label}}</strong><Md :text="p.md"/></template>
+</div></div></div></div></div></section>
 <button v-if="full&&!book" @click="go('books')">返回知识库</button>
-<div v-if="zoom" class="overlay" @click="zoom=''"><img :src="zoom"><button>关闭 ×</button></div>
+<div v-if="zoom" class="overlay" @click="zoom=''"><img :src="zoom" :class="{enlarged:zoomScale}" @click.stop="zoomScale=!zoomScale"><button>关闭 ×</button></div>
 <div v-if="modal" class="overlay" @click.self="modal=''"><div class="dialog"><button class="float-right" @click="modal=''"><X/></button><h2>设置与隐私</h2><p>当前资料 · {{lib.demo?'脱敏试用':'合成演练'}}，共 {{lib.books.length}} 篇文档。</p><p>百炼 Qwen3.7 用于检索，DeepSeek 负责生成。仅输入已获准的脱敏信息。对话和收藏保存在当前浏览器中。</p><button class="danger" @click="clearLocal">清除本机对话与收藏</button></div></div>
 <div v-if="note" class="toast">{{note}}</div>
 </div></template>
