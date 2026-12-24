@@ -69,10 +69,18 @@ app=FastAPI(lifespan=lifespan,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1"])
 
 
+from app.access import mount,permit
+guard=mount(app,engine,source,storage)
+
+
 @app.middleware("http")
 async def protect(req:Request,call_next):
     if req.method=="POST" and req.headers.get("origin")!=str(req.base_url).rstrip("/"):
         return Response(status_code=403)
+    try:
+        await guard(req)
+    except HTTPException as e:
+        return Response(status_code=e.status_code)
     response=await call_next(req)
     response.headers.update({"Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
         "Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})
@@ -117,12 +125,13 @@ async def read(doc:str,request:Request):
     row=data[0]
     elevated=getattr(request.state,"role","viewer") in ("editor","admin")
     row.update(visible(row.pop("payload"),elevated))
-    row["available"]=[k for k,v in row.pop("attachments").items() if v["allowed"] and (k!="source" or elevated)]
+    row["available"]=[k for k,v in row.pop("attachments").items() if v["allowed"] and (k!="source" or (elevated and request.state.flags["download"]))]
     return row
 
 
 @app.get("/api/files/{doc}/{version}/{asset}")
 async def file(doc:str,version:int,asset:str,request:Request):
+    if asset=="source": permit(request,"editor","download")
     if asset=="source" and getattr(request.state,"role","viewer") not in ("editor","admin"):
         raise HTTPException(404)
     r=await book(doc)
@@ -150,6 +159,7 @@ async def keyword(body:api.Question):
 
 @app.post("/api/search")
 async def search(body:api.Question,request:Request):
+    permit(request,"viewer","embedding")
     if api.Redaction.for_names([]).mask(body.question)[1] or re.search(r"sk-[a-zA-Z0-9_-]{12,}",body.question):
         raise HTTPException(422)
     hits,_=await api.find_candidates(request,body.question)
@@ -166,6 +176,8 @@ class Ask(api.DialogueQuestion):
 
 @app.post("/api/ask")
 async def ask(body:Ask,request:Request):
+    permit(request,"viewer","embedding","chat")
+    if not request.state.flags["smart"]: body.mode="strict"
     start=time.monotonic()
     events=asyncio.Queue()
     async def emit(stage,refs=None):
@@ -174,7 +186,7 @@ async def ask(body:Ask,request:Request):
         result=await workspace.answer(body,request,book,legacy,emit)
         summary="\n".join([result["message"]]+[p["text"] for p in result.get("points",[])]+
                           [p["action"] for p in result.get("checks",[])])[:1500]
-        request.app.state.chat.turns.put(result["answer_id"],(body.document,body.mode,summary,result["route"]))
+        request.app.state.chat.turns.put(str(request.state.uid)+result["answer_id"],(body.document,body.mode,summary,result["route"]))
         return dict(result,elapsed_ms=round((time.monotonic()-start)*1000))
     if "text/event-stream" not in request.headers.get("accept",""):
         return await run()

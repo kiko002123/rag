@@ -183,7 +183,7 @@ async def summarize(chat,book,body,history,emit):
 async def answer(body,request,book,legacy,emit):
     chat=request.app.state.chat
     prior=body.previous
-    previous=chat.turns.get(str(prior.answer_id)) if prior else None
+    previous=chat.turns.get(str(getattr(getattr(request,"state",None),"uid",""))+str(prior.answer_id)) if prior else None
     if previous and previous[:2]==(body.document,body.mode):
         body=body.model_copy(update=dict(last_reply=previous[2],last_route=previous[3]))
     else:
