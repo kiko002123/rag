@@ -13,7 +13,7 @@ def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-async def publish(engine, source, documents, embeddings, model, archives, readings=None):
+async def publish(engine, source, documents, embeddings, model, archives, readings=None, *, incremental=False, finish=None):
     if source not in {"b11-synthetic", "b11-demo"} or engine.url.database != "aiops_rag":
         raise ValueError("database or corpus")
     accepted = [d for d in documents if d.eligible and d.report.get("release_status") == "published"]
@@ -47,7 +47,21 @@ async def publish(engine, source, documents, embeddings, model, archives, readin
 
         old = (await query("""SELECT b.fingerprint FROM kb_embedding_index b JOIN kb_source s USING(source_id)
             WHERE b.source_id=:source AND active AND enabled""", source=source)).scalar()
-        if old == digest and (await query("SELECT count(*) FROM rag_chunks")).scalar() == len(blocks):
+        preserved = 0
+        if incremental:
+            if len(accepted)!=1 or not blocks or finish is None:
+                raise ValueError("single accepted upload required")
+            doc = records[0][0]
+            if not (await query("""SELECT 1 FROM kb_embedding_index WHERE active AND source_id=:s
+                    AND model=:m AND dimensions=512""",s=source,m=model)).first():
+                raise ValueError("model mismatch")
+            preserved = (await query("""SELECT count(*) FROM rag_chunks WHERE
+                langchain_metadata->>'kb_document_id'<>:doc""",doc=doc)).scalar()
+            digest = fingerprint(["upload", old, digest])
+        elif (await query("SELECT to_regclass('public.ws_job')")).scalar() and (await query(
+                "SELECT 1 FROM ws_job WHERE s=:s AND state='published' LIMIT 1",s=source)).first():
+            raise ValueError("full replacement would discard uploads")
+        if not incremental and old == digest and (await query("SELECT count(*) FROM rag_chunks")).scalar() == len(blocks):
             await persist_readings()
             return 0
 
@@ -60,9 +74,15 @@ async def publish(engine, source, documents, embeddings, model, archives, readin
         batch = uuid4()
         await query("""INSERT INTO kb_embedding_index(batch_id,source_id,model,dimensions,fingerprint)
             VALUES(:batch,:source,:model,512,:digest)""",batch=batch,source=source,model=model,digest=digest)
-        await query("""UPDATE kb_document_version v SET status='withdrawn' FROM kb_document d
-            WHERE v.document_id=d.document_id AND d.source_id=:source AND v.status='active'
-            AND NOT (d.document_id=ANY(CAST(:ids AS text[])))""",source=source,ids=[r[0] for r in records])
+        if incremental:
+            await query("""INSERT INTO kb_embedding SELECT :b,e.chunk_ref,e.embedding
+                FROM kb_embedding e JOIN kb_embedding_index i USING(batch_id)
+                JOIN kb_chunk c ON c.id=e.chunk_ref
+                WHERE i.active AND i.source_id=:s AND c.document_id<>:doc""",b=batch,s=source,doc=doc)
+        else:
+            await query("""UPDATE kb_document_version v SET status='withdrawn' FROM kb_document d
+                WHERE v.document_id=d.document_id AND d.source_id=:source AND v.status='active'
+                AND NOT (d.document_id=ANY(CAST(:ids AS text[])))""",source=source,ids=[r[0] for r in records])
         it = iter(vectors)
         for doc, content_hash, parents, paths, counts, parts in records:
             await query("""INSERT INTO kb_document(document_id,source_id) VALUES(:doc,:source)
@@ -113,9 +133,11 @@ async def publish(engine, source, documents, embeddings, model, archives, readin
                             batch=batch,ref=ref,vec=json.dumps(next(it)))
         await query("UPDATE kb_embedding_index SET active=false WHERE active AND source_id=:s",s=source)
         await query("UPDATE kb_embedding_index SET active=true WHERE batch_id=:b",b=batch)
-        if (await query("SELECT count(*) FROM rag_chunks")).scalar()!=len(blocks):
+        if (await query("SELECT count(*) FROM rag_chunks")).scalar()!=preserved+len(blocks):
             raise ValueError("publication count")
         await query("INSERT INTO kb_sync_job(job_id,batch_id,documents,chunks) VALUES(:job,:b,:docs,:n)",
                     job=uuid4(),b=batch,docs=len(records),n=len(blocks))
         await persist_readings()
+        if incremental:
+            await finish(conn, version)
         return 1
