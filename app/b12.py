@@ -1,5 +1,12 @@
 """Isolated test entry point. Bind only to loopback."""
 import os
+import asyncio
+import json
+import time
+from typing import Literal
+from pydantic import Field
+from fastapi.responses import StreamingResponse
+from app import workspace
 import re
 from uuid import UUID
 from contextlib import asynccontextmanager
@@ -18,8 +25,7 @@ from app.store import CaseStore
 from app.pilot_config import CONFIG
 from src.kb.providers.pg_hybrid import PgHybridIndex, book_scope
 from src.kb.providers.objects import ObjectStore
-from tools.diagnose.b11 import TrialChat, Qwen
-from tools.diagnose.deepseek_remote import embed, generate, settings, qwen_config
+from tools.diagnose.deepseek_remote import embed, settings, qwen_config
 
 source=os.environ["B12_SOURCE"]
 if source not in ("b11-demo","b11-synthetic"):
@@ -42,9 +48,10 @@ engine=create_async_engine(URL.create("postgresql+psycopg",host="127.0.0.1",port
 @asynccontextmanager
 async def lifespan(app):
     state=app.state
+    vectors=workspace.Vectors(lambda d:embed(binding,d["embed"]))
     state.cases=CaseStore(engine,SimpleNamespace(embedding_model=binding[2],embedding_dimensions=512,
-        embeddings=lambda:Qwen(lambda d:embed(binding,d["embed"]))))
-    state.chat=TrialChat(lambda d:generate(key,url,d),model)
+        embeddings=lambda:vectors))
+    state.chat=workspace.Chat(url,key,model)
     state.local_preview=False
     state.llm_trial=True
     state.show_safe_observations=True
@@ -53,6 +60,7 @@ async def lifespan(app):
     try:
         yield
     finally:
+        await state.chat.client.aclose()
         await engine.dispose()
 
 
@@ -141,10 +149,50 @@ async def search(body:api.Question,request:Request):
 
 class Ask(api.DialogueQuestion):
     document:str|None=None
+    mode:Literal["strict","smart"]="smart"
+    last_route:str=Field(default="",max_length=30)
+    last_reply:str=Field(default="",max_length=1600)
+    refresh:bool=False
 
 
 @app.post("/api/ask")
 async def ask(body:Ask,request:Request):
+    start=time.monotonic()
+    events=asyncio.Queue()
+    async def emit(stage,refs=None):
+        await events.put({"stage":stage,"refs":refs or []})
+    async def run():
+        result=await workspace.answer(body,request,book,legacy,emit)
+        summary="\n".join([result["message"]]+[p["text"] for p in result.get("points",[])]+
+                          [p["action"] for p in result.get("checks",[])])[:1500]
+        request.app.state.chat.turns.put(result["answer_id"],(body.document,body.mode,summary,result["route"]))
+        return dict(result,elapsed_ms=round((time.monotonic()-start)*1000))
+    if "text/event-stream" not in request.headers.get("accept",""):
+        return await run()
+    async def stream():
+        async def produce():
+            try:
+                await events.put({"answer":await run()})
+            except HTTPException as exc:
+                detail=exc.detail if isinstance(exc.detail,dict) else {}
+                await events.put({"error":exc.status_code,"refs":detail.get("candidates",[])})
+            except Exception as exc:
+                print("workspace_failed",type(exc).__name__,flush=True)
+                await events.put({"error":500})
+        task=asyncio.create_task(produce())
+        try:
+            while True:
+                event=await events.get()
+                yield "data: "+json.dumps(event,ensure_ascii=False)+"\n\n"
+                if "stage" not in event:
+                    break
+        finally:
+            task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+    return StreamingResponse(stream(),media_type="text/event-stream",headers={"X-Accel-Buffering":"no"})
+
+
+async def legacy(body,request):
     if body.document:
         await book(body.document)
     token=book_scope.set(body.document)
