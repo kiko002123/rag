@@ -100,4 +100,3 @@ def extract(units,query):
     return response("extract","暂时无法生成可核验的总结。以下是原文摘录。" if selected else
                     "没有可用于总结的已审核正文，请核对原文或联系文档负责人。",selected,
                     [dict(text=x["text"][:200],ids=[x["chunk_id"]]) for x in selected])
-

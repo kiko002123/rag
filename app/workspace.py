@@ -226,4 +226,3 @@ async def answer(body,request,book,legacy,emit):
     await emit("正在匹配内部案例并核验回答")
     result=await legacy(body,request)
     return dict(result,route="kb")
-
