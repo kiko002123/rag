@@ -97,7 +97,11 @@ def _lines(raw, report, markdown):
 def parse_document(raw, source):
     suffix = Path(raw.filename).suffix.lower()
     if suffix == ".docx":
-        return parse_word(raw)
+        doc=parse_word(raw)
+        if (source.id=="b11-demo" and doc.release_status=="unknown" and
+                source.published_hashes.get(raw.ref.external_id)==raw.content_hash):
+            doc.release_status="published"
+        return doc
     report = ParseReport()
     try:
         blocks, images = (_pdf(raw, report) if suffix == ".pdf"

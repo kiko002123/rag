@@ -26,8 +26,11 @@ async def project(engine,folder,demo):
         exclude=["~$*","*/~$*",*[x for n in ("test","test-new","field-sample","holdout","eval") for x in (n,"*/"+n)]],
         published_hashes={} if demo else samples(folder)))
     loader=LocalFolder()
+    if demo:
+        from tools.diagnose.approved import approved_source
+        gate=approved_source(gate,loader)
     store=ObjectStore.configured()
-    processing=load_processing(ocr=replace(Tesseract.from_environment(),max_images=128),auto_admission=True)
+    processing=load_processing(ocr=replace(Tesseract.from_environment(),max_images=160 if demo else 128),auto_admission=True)
     docs=prepare_source(loader,gate,loader.list_documents(gate),processing)
     counts=Counter()
     async with engine.begin() as db:

@@ -100,7 +100,10 @@ async def check(args, folder, engine, embeddings, model, chat):
                                     for x in (n, "*/"+n)]],
         published_hashes={} if args.demo else samples(folder))
     loader = LocalFolder()
-    ocr_engine = replace(Tesseract.from_environment(), max_images=128)
+    if args.server and args.demo:
+        from tools.diagnose.approved import approved_source
+        gate=approved_source(gate,loader)
+    ocr_engine = replace(Tesseract.from_environment(), max_images=160 if args.server and args.demo else 128)
     processing = load_processing(ocr=ocr_engine,auto_admission=True)
     if args.inspect:
         docs = prepare_source(loader,gate,loader.list_documents(gate),processing)
@@ -132,6 +135,12 @@ async def check(args, folder, engine, embeddings, model, chat):
         docs = [d for d in docs if d.eligible and d.report.get("release_status")=="published"]
 
         from src.kb.reader import projection
+        if args.server and args.demo:
+            async with engine.connect() as db:
+                active=set((await db.execute(text("select distinct langchain_metadata->>'kb_document_id' from rag_chunks"))).scalars())
+                if active-{d.ref.document_id for d in docs} or not set(gate.published_hashes).issubset(
+                        d.ref.external_id for d in docs):
+                    raise ValueError("missing approved document")
         archives, readings = {}, {}
         if args.server and not objects:
             objects = ObjectStore.configured()

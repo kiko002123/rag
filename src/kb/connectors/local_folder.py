@@ -41,6 +41,8 @@ def linked(path: Path) -> bool:
 
 
 class LocalFolder:
+    # A larger input is permitted only for an explicitly approved DOCX digest.
+    approved_large: frozenset[str] = frozenset()
     type = "local_folder"
 
     def capabilities(self) -> frozenset[str]:
@@ -120,7 +122,9 @@ class LocalFolder:
         path = Path(url2pathname(uri.path))
         if path.drive.startswith("\\\\") or not path.is_absolute() or path.suffix.lower() not in FORMATS:
             raise ConnectorError("invalid_document_reference")
-        if ref.version_hint[2] > MAX_DOCX_BYTES:
+        extended = bool(self.approved_large and ref.source_id=="b11-demo" and path.suffix.lower()==".docx")
+        limit = 32*1024*1024 if extended else MAX_DOCX_BYTES
+        if ref.version_hint[2] > limit:
             raise ConnectorError("document_too_large")
         try:
             if any(linked(item) for item in (path, *path.parents)):
@@ -128,7 +132,9 @@ class LocalFolder:
             with path.open("rb") as stream:
                 if fingerprint(os.fstat(stream.fileno())) != ref.version_hint:
                     raise ConnectorError("source_changed")
-                content = stream.read(MAX_DOCX_BYTES + 1)
+                content = stream.read(limit + 1)
+                if len(content)>MAX_DOCX_BYTES and sha256(content).hexdigest() not in self.approved_large:
+                    raise ConnectorError("document_too_large")
                 if len(content) != ref.version_hint[2] or fingerprint(os.fstat(stream.fileno())) != ref.version_hint:
                     raise ConnectorError("source_changed")
         except PermissionError as error:

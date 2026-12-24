@@ -295,6 +295,16 @@ def parse_word(raw: RawDocument) -> ParsedWord:
         raise InvalidWord("word_parse_failed") from error
 
 
+def generated_toc(element,body):
+    if local_name(element)!="sdt" or element.getparent() is not body:
+        return False
+    children=list(element.iter())
+    if any(local_name(x) in {"drawing","tbl","pict","object"} for x in children):
+        return False
+    codes=[(x.text or "").strip().split() for x in children if local_name(x)=="instrText"]
+    return bool(codes and codes[0] and codes[0][0]=="TOC")
+
+
 def walk_word(raw: RawDocument, word, report: ParseReport) -> ParsedWord:
     stack: list[WordSection] = []
     occurrence = Counter()
@@ -304,7 +314,8 @@ def walk_word(raw: RawDocument, word, report: ParseReport) -> ParsedWord:
     style_levels = numbered_style_levels(word)
     opaque = {"ins", "del", "moveFrom", "moveTo", "object", "altChunk", "txbxContent", "sdt", "subDoc",
               "chart", "vanish"}
-    if any(local_name(element) in opaque for element in word.element.body.iter()):
+    if any(local_name(element) in opaque and not generated_toc(element,word.element.body)
+           for element in word.element.body.iter()):
         report.issues.add("unparsed_content")
     for position, item in enumerate(word.iter_inner_content(), 1):
         element = item._element
