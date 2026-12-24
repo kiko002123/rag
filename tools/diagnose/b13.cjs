@@ -1,0 +1,47 @@
+// Synthetic test instance only. Uses the existing external Playwright test environment.
+const assert=require('node:assert/strict')
+const {chromium}=require('playwright')
+async function main(){
+ const b=await chromium.launch({channel:'msedge'})
+ try{
+ const p=await b.newPage({viewport:{width:1440,height:900}})
+ const l=s=>p.locator(s).first(),click=s=>l(s).click()
+ const shot=async name=>{await p.waitForTimeout(350);await p.screenshot({path:'docs/demo/B13/'+name+'.png'})}
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.name))
+ await p.goto('http://127.0.0.1:18095')
+ const data=await p.evaluate(async()=>await (await fetch('/api/books')).json())
+ assert.equal(data.demo,false)
+ await p.waitForFunction(()=>document.querySelectorAll('option').length>1)
+
+ p.setDefaultTimeout(90000)
+ await click('.nav button:has-text("知识库")')
+ await click('article:has-text("星桥日报整张空白") .entry')
+ await click('button:has-text("全文总结")')
+ assert.equal(await l('textarea').inputValue(),'总结一下本文')
+ await click('.send')
+ await l('.insight').waitFor()
+ assert.match(await l('.kind').innerText(),/文档解读/)
+ await shot('全文总结')
+ await click('.insight .source')
+ await l('.part.hit').waitFor()
+ await shot('原文定位')
+ await click('[title="返回"]')
+ await p.setViewportSize({width:360,height:800})
+ await shot('手机总结')
+ await l('textarea').fill('用一句话说清楚')
+ await click('.send')
+ await p.locator('.reply').nth(1).waitFor()
+ await shot('手机追问')
+ assert.equal(await p.evaluate(()=>document.body.scrollWidth-innerWidth),0)
+ await click('[title="新对话"]')
+ await l('textarea').fill('什么是缓存？')
+ await click('.send')
+ await l('.kind').waitFor()
+ assert.match(await l('.kind').innerText(),/通用知识/)
+ await shot('通用解释')
+ assert.deepEqual(errors,[])
+ console.log('B1.3 browser checks OK')
+ }finally{await b.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

@@ -8,6 +8,9 @@ const router=useRouter(),route=useRoute()
 const useLibrary=defineStore("library",{state:()=>({books:[] as any[],demo:false})})
 const lib=useLibrary(),current=ref<any>(null),book=ref<any>(null),focus=ref<any>(null),zoom=ref(''),toc=ref(false)
 const sessions=ref<any[]>([]),favorites=ref<string[]>([]),q=ref(''),term=ref(''),filter=ref(''),system=ref(''),semantic=ref<string[]|null>(null)
+const mode=ref('smart'),stage=ref('正在准备回答'),preview=ref<any[]>([])
+const labels:Record<string,string>={kb:'内部知识库',read:'文档解读',extract:'原文摘录',general:'通用知识 · 未引用内部资料',blocked:'隐私保护'}
+function answerText(a:any){return [a.message,...(a.points||[]).map((p:any)=>p.text),...a.checks.map((x:any)=>x.action),...a.missing_information].filter(Boolean).join('\n')}
 const seconds=ref(0),failed=ref<any>(null)
 const busy=ref(false),note=ref(''),modal=ref(''),draft=ref(''),searching=ref(false),narrow=ref(innerWidth<800),side=ref(!narrow.value),tab=ref('chat'),scope=ref(''),box=ref(),log=ref(),reader=ref(),loaded=ref(false)
 const drafts=new Map<string,string>()
@@ -30,7 +33,26 @@ const filtered=computed(()=>lib.books.filter(x=>(tab.value!='star'||favorites.va
 let timer:any, controller:AbortController|undefined,seq=0
 function toast(s:string){note.value=s;clearTimeout(timer);timer=setTimeout(()=>note.value='',3500)}
 async function api(path:string,body?:any,signal?:AbortSignal){
- const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal}:{signal})
+ const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json',Accept:path==='ask'?'text/event-stream':'application/json'},body:JSON.stringify(body),signal}:{signal})
+ if(r.headers.get('content-type')?.includes('text/event-stream')&&r.body){
+  const stream=r.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer=''
+  while(true){
+   const {done,value}=await stream.read()
+   if(done)throw Error('连接中断，请重试。')
+   buffer+=value
+   const frames=buffer.split('\n\n');buffer=frames.pop()||''
+   for(const frame of frames){
+    if(!frame.startsWith('data: '))continue
+    const event=JSON.parse(frame.slice(6))
+    if(event.answer)return event.answer
+    if(event.error){const e:any=new Error(event.error===404?'文档已更新或下架，请重新选择。':'暂时无法生成可验证的回答。');e.refs=event.refs;throw e}
+    stage.value=event.stage
+    if(event.refs?.length)preview.value=event.refs
+    bottom()
+   }
+  }
+ }
  if(r.status===502&&path==='ask'){
   const err:any=new Error('暂时无法生成可验证的回答。')
   err.refs=(await r.json()).detail?.candidates||[]
@@ -64,7 +86,7 @@ function resume(){if(!loaded.value)return
  failed.value=null
  book.value=null;focus.value=null;toc.value=false;seq++
  tab.value=page==='books'||page==='star'?page:'chat'
- if(page==='chat'&&current.value?.id!==id){if(current.value)drafts.set(current.value.id,q.value);current.value=sessions.value.find(x=>x.id===id);scope.value=current.value?.scope||'';q.value=drafts.get(id)||''}
+ if(page==='chat'&&current.value?.id!==id){if(current.value)drafts.set(current.value.id,q.value);current.value=sessions.value.find(x=>x.id===id);mode.value=current.value?.mode||'smart';scope.value=current.value?.scope||'';q.value=drafts.get(id)||''}
  if(page==='chat')bottom()
  if(!page)current.value=null
  if(tab.value!=='chat'){term.value='';filter.value='';system.value='';semantic.value=null}
@@ -79,16 +101,16 @@ onMounted(async()=>{
 function stop(){if(!q.value)q.value=draft.value;controller?.abort();controller=undefined;busy.value=false}
 async function send(text=q.value,redo=false){
  const input=text.trim();if(!input||busy.value||!loaded.value)return
- if(!current.value){
- const session={id:crypto.randomUUID(),title:input.slice(0,26),scope:scope.value,turns:[]}
+ if(!current.value||current.value.scope!==scope.value||current.value.mode!==mode.value){
+ const session={id:crypto.randomUUID(),title:input.slice(0,26),scope:scope.value,mode:mode.value,turns:[]}
  sessions.value.unshift(session);current.value=sessions.value[0];await router.replace('/chat/'+session.id);await nextTick()}
  if(!current.value.turns.length)current.value.scope=scope.value
  const s=current.value,history=redo?s.turns.slice(0,-1):s.turns,prev=history.at(-1)?.answer
- failed.value=null;seconds.value=0
+ failed.value=null;seconds.value=0;stage.value='正在准备回答';preview.value=[]
  const clock=setInterval(()=>seconds.value++,1000)
  const ctrl=new AbortController();controller=ctrl;busy.value=true;draft.value=input;q.value='';bottom()
  try{
- const answer=await api('ask',{question:input,document:s.scope||null,context:history.slice(-5).map((t:any)=>t.input),
+ const answer=await api('ask',{question:input,document:s.scope||null,mode:mode.value,refresh:redo,context:history.slice(-5).map((t:any)=>t.input),
  previous:prev?{answer_id:prev.answer_id,questions:prev.missing_information.slice(0,2),given:prev.checks.slice(0,6).map((x:any)=>x.action),options:prev.options||[]}:null},ctrl.signal)
  if(ctrl.signal.aborted)return
  if(redo)s.turns.pop();s.turns.push({input,answer});save()
@@ -101,7 +123,7 @@ function manage(s:any,del=false){if(del){if(confirm('删除这段本机对话？
 function clearLocal(){if(confirm('清除当前知识库在本机保存的对话和收藏？')){current.value=null;drafts.clear();sessions.value=[];favorites.value=[];save();modal.value='';start()}}
 function cite(a:any,key:string){return a.candidates.find((x:any)=>x.chunk_id===key)}
 function jump(i:number){toc.value=false;nextTick(()=>reader.value?.querySelector('#part'+i)?.scrollIntoView())}
-function askBook(action=''){const id=book.value.document_id;start(id);q.value=action}
+function askBook(action=''){const id=book.value.document_id;start(id);q.value=action;nextTick(()=>box.value?.focus())}
 function downloadMd(){
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([book.value.markdown],{type:'text/markdown;charset=utf-8'}))
@@ -128,20 +150,26 @@ function fill(text:string){q.value=text;box.value?.focus()}
 <div class="thread" ref="log" :class="{empty:!current?.turns.length&&!busy&&!failed}">
 <div class="wrap">
 <div v-if="!current?.turns.length&&!busy&&!failed" class="welcome">
- <div class="mark"><Layers/></div><h1>今天想排查什么问题？</h1><p>{{scope?'围绕《'+title(scope)+'》提问':'描述现场现象，结合已有案例和操作手册逐步核对。'}}</p>
+ <div class="mark"><Layers/></div><h1>今天想排查什么问题？</h1><p>{{scope?'围绕《'+title(scope)+'》提问':mode==='strict'?'只依据已发布的内部文档回答。':'问技术原理、描述故障，或选一篇文档让我总结。'}}</p>
 </div>
 <div v-for="(t,n) in current?.turns" class="turn">
  <div class="question">{{t.input}}</div>
  <div class="reply"><div class="author"><Layers/>知序</div>
- <Md :text="t.answer.message"/>
+ <div class="kind" v-if="labels[t.answer.route]">{{labels[t.answer.route]}}<span v-if="t.answer.cached"> · 已复用核验结果</span></div>
+ <Md v-if="t.answer.message" :text="t.answer.message"/>
+ <div v-for="(point,j) in t.answer.points" class="insight">
+ <span v-if="t.answer.points.length>1">{{Number(j)+1}}</span><div><Md :text="point.text"/>
+ <div class="links"><button v-for="key in point.ids" class="source" @click="read(cite(t.answer,key).doc,cite(t.answer,key))"><FileText/>{{cite(t.answer,key)?.section}}<ChevronRight/></button></div></div></div>
  <ol><li v-for="step in t.answer.checks"><Md :text="step.action"/>
  <button class="source" v-for="key in step.source_ids" @click="read(cite(t.answer,key)?.doc,cite(t.answer,key))"><FileText/>{{cite(t.answer,key)?.title}} · {{cite(t.answer,key)?.section.split(' / ').at(-1)}}<ChevronRight/></button></li></ol>
  <p v-for="x in t.answer.missing_information">{{x}}</p>
  <div class="options"><button v-for="x in t.answer.options" @click="send(x)">{{x}}</button><button v-if="t.answer.status==='clarify'" @click="send('先按最常见情况给我有依据的核对建议')">先按最常见情况给我</button></div>
  <details v-if="t.answer.candidates.length"><summary>相关出处 · {{t.answer.candidates.length}}</summary><button v-for="x in t.answer.candidates" class="ref" @click="read(x.doc,x)"><b>{{x.title}} · {{x.section.split(' / ').at(-1)}}</b><span>{{x.text.slice(0,120)}}</span></button></details>
- <div class="actions"><button title="复制" @click="copy([t.answer.message,...t.answer.checks.map((a:any)=>a.action),...t.answer.missing_information].join('\n'))"><Copy/></button><button title="重新生成" v-if="n===current.turns.length-1" @click="send(t.input,true)"><RotateCcw/></button><button title="有用" :class="{active:t.rating==='helpful'}" @click="rate(t,'helpful')"><ThumbsUp/></button><button title="不适用" :class="{active:t.rating==='not_applicable'}" @click="rate(t,'not_applicable')"><ThumbsDown/></button><button title="步骤不完整" :class="{active:t.rating==='incomplete'}" @click="rate(t,'incomplete')"><AlertCircle/></button></div>
+ <div class="actions"><button title="复制" @click="copy(answerText(t.answer))"><Copy/></button><button title="重新生成" v-if="n===current.turns.length-1" @click="send(t.input,true)"><RotateCcw/></button><button title="有用" :class="{active:t.rating==='helpful'}" @click="rate(t,'helpful')"><ThumbsUp/></button><button title="不适用" :class="{active:t.rating==='not_applicable'}" @click="rate(t,'not_applicable')"><ThumbsDown/></button><button title="步骤不完整" :class="{active:t.rating==='incomplete'}" @click="rate(t,'incomplete')"><AlertCircle/></button></div>
  </div></div>
- <template v-if="busy"><div class="question">{{draft}}</div><div class="author waiting"><Layers/>正在查找依据并核对回答… {{seconds}} 秒</div></template>
+ <template v-if="busy"><div class="question">{{draft}}</div><div class="author waiting"><Layers/>{{stage}} · {{seconds}} 秒</div>
+ <div class="preview" v-if="preview.length"><small>原文预览 · 尚未生成回答</small>
+ <button v-for="x in preview" class="ref" @click="read(x.doc,x)"><b>{{x.section}}</b><span>{{x.text.slice(0,110)}}</span></button></div></template>
  <div class="failure" role="alert" v-if="failed">
  <strong>{{failed.message}}</strong>
  <p v-if="failed.refs.length">可以先查阅相关原文，以下内容未经模型判断。</p>
@@ -151,11 +179,11 @@ function fill(text:string){q.value=text;box.value?.focus()}
 </div></div>
 <div class="composer wrap">
  <div class="box"><textarea v-model="q" ref="box" rows="2" maxlength="1000" placeholder="描述遇到的问题，或继续追问…" @keydown.enter.exact="!$event.isComposing&&($event.preventDefault(),send())"></textarea>
- <div class="row"><BookOpen/><select v-model="scope" :disabled="!!current?.turns.length||busy" aria-label="知识范围"><option value="">全部知识</option><option v-for="b in lib.books" :value="b.id">{{b.title}}</option></select>
+ <div class="row"><select v-if="!scope" aria-label="回答模式" v-model="mode" :disabled="busy"><option value="smart">智能模式</option><option value="strict">严格知识库</option></select><BookOpen/><select v-model="scope" :disabled="busy" aria-label="知识范围"><option value="">全部知识</option><option v-for="b in lib.books" :value="b.id">{{b.title}}</option></select>
  <button class="send" :disabled="!busy&&!q.trim()" @click="busy?stop():send()" :title="busy?'停止生成':'发送'"><Square v-if="busy"/><ArrowUp v-else/></button></div></div>
  <div class="prompts" v-if="!current?.turns.length&&!busy&&!failed">
  <button @click="fill('我遇到的故障现象是：')"><Compass/>故障排查</button><button @click="fill('请根据操作手册帮我核对：')"><Braces/>操作指导</button><button @click="go('books')"><Search/>查找知识</button><button @click="go('star')"><Bookmark/>查看收藏</button></div>
- <small class="foot">问题、历史和相关片段将发送至云模型，请仅使用获准脱敏信息。</small>
+ <small class="foot" v-if="current?.turns.length&&(scope!==current.scope||mode!==current.mode)">已切换范围，发送后开启新对话。</small><small class="foot">问题、历史和相关片段将发送至云模型，请仅使用获准脱敏信息。</small>
 </div></template>
 <section class="library" v-else>
 <div class="heading"><h1>{{tab==='star'?'收藏的文档':'知识文档'}}</h1><span>{{filtered.length}} 篇</span></div>
@@ -170,7 +198,7 @@ function fill(text:string){q.value=text;box.value?.focus()}
 <div class="reading">
 <nav v-show="toc||(full&&!narrow)" class="toc"><b>文档目录</b><template v-for="(p,i) in book.segments"><button v-if="p.level" :style="{paddingLeft:Math.max(0,p.level-2)*12+'px'}" @click="jump(Number(i))">{{p.md.replace(/^#+ /,'')}}</button></template><p v-if="!book.segments.some((p:any)=>p.level)">文档没有标题</p></nav>
 <div class="paper" ref="reader"><div class="sheet"><small>知识库　/　{{book.format.toUpperCase()}}　/　版本 {{book.version}}</small><h1>{{book.title}}</h1>
-<div class="options"><a v-if="book.available.includes('source')" :href="file('source')"><Download/>原件</a><small v-else>原件待复核</small><button @click="copy(book.markdown)">复制 Markdown</button><button @click="downloadMd">下载 .md</button><button @click="askBook('请概括本文的适用情况与主要依据')">询问适用情况</button><button @click="askBook('本文有哪些可执行的只读核对步骤？')">提取步骤</button><button @click="askBook('本文有哪些需要注意的风险？')">查看风险</button></div>
+<div class="options"><a v-if="book.available.includes('source')" :href="file('source')"><Download/>原件</a><small v-else>原件待复核</small><button @click="copy(book.markdown)">复制 Markdown</button><button @click="downloadMd">下载 .md</button><button @click="askBook('总结一下本文')">全文总结</button><button @click="askBook('请根据本文分析原因')">原因分析</button><button @click="askBook('本文有哪些可执行的只读核对步骤？')">提取步骤</button><button @click="askBook('本文有哪些需要注意的风险？')">查看风险</button></div>
 <div v-for="(p,i) in book.segments" :id="'part'+i" :class="['part',p.kind,{hit:position(p)}]">
 <template v-if="p.kind==='image'"><img v-if="book.available.includes(imageKey(p))" :src="file(imageKey(p))" loading="lazy" @click="zoom=file(imageKey(p))" alt="原文插图，点击放大"><small v-else>此图待复核，暂不展示</small></template><Md v-else :text="p.md"/>
 </div></div></div></div></section>
