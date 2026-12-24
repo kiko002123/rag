@@ -1,0 +1,47 @@
+// Synthetic test instance only. Uses the existing external Playwright test environment.
+const assert=require('node:assert/strict')
+const {chromium}=require('playwright')
+async function main(){
+ const b=await chromium.launch({channel:'msedge'})
+ try{
+ const p=await b.newPage({viewport:{width:1440,height:900}})
+ const l=s=>p.locator(s).first(),click=s=>l(s).click()
+ const shot=async name=>{await p.waitForTimeout(350);await p.screenshot({path:'docs/demo/B12/'+name+'.png'})}
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.name))
+ await p.goto('http://127.0.0.1:18095')
+ const data=await p.evaluate(async()=>await (await fetch('/api/books')).json())
+ assert.equal(data.demo,false)
+ await p.waitForFunction(()=>document.querySelectorAll('option').length>1)
+ await shot('首页')
+ await p.setViewportSize({width:360,height:800})
+await shot('手机首页')
+await click('[title="导航"]');await click('.nav button:has-text("知识库")')
+await l('article').waitFor();await shot('手机知识库')
+await click('[title="收藏"]');await p.reload();await l('.gold').waitFor()
+await click('article:has-text("1 张图片") .entry')
+await l('.part img').scrollIntoViewIfNeeded();await p.waitForFunction(()=>document.querySelector('.part img')?.naturalWidth>0)
+await shot('手机全文');await click('.part img');await click('.overlay button')
+let [file]=await Promise.all([p.waitForEvent('download'),click('button:has-text("下载 .md")')]);assert.ok(file.suggestedFilename().endsWith('.md'))
+await click('[title="返回"]');await l('.search input').fill('日历标记');await p.waitForTimeout(700);assert.ok(await p.locator('article').count())
+await click('.search button');await p.waitForFunction(()=>document.querySelector('.search button').disabled===false)
+await p.setViewportSize({width:1280,height:840});await click('button:has-text("重置")');await shot('知识库')
+
+ await click('.new')
+ await l('textarea').fill('测试中止')
+ await p.route('**/api/ask',r=>setTimeout(()=>r.abort().catch(()=>{}),1200),{times:1})
+ await click('.send');await click('[title="停止生成"]')
+ assert.equal(await l('textarea').inputValue(),'测试中止')
+ await p.route('**/api/ask',r=>r.fulfill({status:502,json:{detail:{candidates:[]}}}),{times:1})
+ await click('.send');await l('.failure').waitFor()
+ assert.equal(await l('textarea').inputValue(),'测试中止')
+ await p.route('**/api/ask',r=>r.fulfill({json:{answer_id:'stub',message:'模拟重试成功',checks:[],candidates:[],missing_information:[],options:[]}}),{times:1})
+ await click('button:has-text("重试原问题")')
+ await l('.reply').waitFor()
+ await p.reload()
+ await l('.reply').waitFor()
+ assert.deepEqual(errors,[])
+ console.log('B1.2 browser checks OK')
+ }finally{await b.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

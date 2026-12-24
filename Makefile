@@ -79,3 +79,7 @@ try-dialogue:
 .PHONY: try-b
 try-b:
 	@"$(TRIAL_PYTHON)" -B -c "import pathlib,webbrowser; webbrowser.open(pathlib.Path('prototype/b/index.html').resolve().as_uri())"
+
+.PHONY: try-b12
+try-b12:
+	@ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:18094:127.0.0.1:18094 -L 127.0.0.1:18095:127.0.0.1:18095 "$(DEEPSEEK_TRIAL_SSH)"

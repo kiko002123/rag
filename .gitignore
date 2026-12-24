@@ -8,3 +8,6 @@ full/
 /eval/runs/
 /eval/gaps.yaml
 /var/rag/
+
+/frontend/node_modules/
+/frontend/dist/

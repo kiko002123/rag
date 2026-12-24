@@ -1,6 +1,9 @@
 """Read P3's managed index by vector or by application-tokenized full text."""
 
 import json
+from contextvars import ContextVar
+
+book_scope = ContextVar("book_scope", default=None)
 from uuid import UUID
 
 from sqlalchemy import bindparam, text
@@ -60,6 +63,9 @@ def filters(scope: QueryScope, *, include_legacy: bool = False) -> tuple[str, di
     eligible = f"(({ELIGIBILITY}) OR ({LEGACY_ELIGIBILITY}))" if include_legacy else ELIGIBILITY
     conditions = [eligible, "chunk.embedding_model = :model"]
     parameters = {"model": scope.model}
+    if book_scope.get():
+        parameters["book_id"] = book_scope.get()
+        conditions.append("chunk.langchain_metadata->>'kb_document_id' = :book_id")
     if scope.system:
         conditions.append("chunk.langchain_metadata->>'system' = :system")
         parameters["system"] = scope.system
