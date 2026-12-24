@@ -3,18 +3,30 @@ import {ref,computed,watch,nextTick,onMounted} from 'vue'
 import {defineStore} from 'pinia'
 import {useRouter,useRoute} from 'vue-router'
 import {Layers,PanelLeft,SquarePen,BookOpen,Star,Settings2,Search,ArrowUp,Square,ChevronRight,ArrowLeft,X,Expand,Copy,RotateCcw,ThumbsUp,ThumbsDown,FileText,Download,Trash2,Pencil,List,MessageSquare,Image,Check,Bookmark,AlertCircle,Compass,Braces,BookMarked,ArrowUpRight} from 'lucide-vue-next'
+import Console from './Console.vue'
+import {call} from './account'
+import {UploadCloud,UserRound} from 'lucide-vue-next'
+const props=defineProps<{me:any}>()
+const panel=ref('')
+let rev=0,writes=Promise.resolve()
+async function closePanel(){
+ panel.value=''
+ Object.assign(lib,await api('books'))
+ if(!props.me.flags.smart)mode.value='strict'
+ if(!props.me.flags.history){sessions.value=[];start()}
+}
 import Md from './Md.vue'
 const router=useRouter(),route=useRoute()
 const useLibrary=defineStore("library",{state:()=>({books:[] as any[],demo:false})})
 const lib=useLibrary(),current=ref<any>(null),book=ref<any>(null),focus=ref<any>(null),zoom=ref(''),toc=ref(false)
 const sessions=ref<any[]>([]),favorites=ref<string[]>([]),q=ref(''),term=ref(''),filter=ref(''),system=ref(''),semantic=ref<string[]|null>(null)
-const mode=ref('smart'),stage=ref('正在准备回答'),preview=ref<any[]>([])
+const mode=ref(props.me.flags.smart?'smart':'strict'),stage=ref('正在准备回答'),preview=ref<any[]>([])
 const labels:Record<string,string>={kb:'内部知识库',read:'文档解读',extract:'原文摘录',general:'通用知识 · 未引用内部资料',blocked:'隐私保护'}
 function answerText(a:any){return [a.message,...(a.points||[]).map((p:any)=>p.text),...a.checks.map((x:any)=>x.action),...a.missing_information].filter(Boolean).join('\n')}
 const seconds=ref(0),failed=ref<any>(null)
 const busy=ref(false),note=ref(''),modal=ref(''),draft=ref(''),searching=ref(false),narrow=ref(innerWidth<800),side=ref(!narrow.value),tab=ref('chat'),scope=ref(''),box=ref(),log=ref(),reader=ref(),loaded=ref(false)
 const drafts=new Map<string,string>()
-const prefix=()=>lib.demo?'b12-demo':'b12-synthetic'
+const prefix=()=>props.me.id+':'
 const title=(id:string)=>lib.books.find(x=>x.id==id)?.title||'全部知识'
 const full=computed(()=>tab.value==='read')
 const matches=ref<string[]>([])
@@ -33,7 +45,9 @@ const filtered=computed(()=>lib.books.filter(x=>(tab.value!='star'||favorites.va
 let timer:any, controller:AbortController|undefined,seq=0
 function toast(s:string){note.value=s;clearTimeout(timer);timer=setTimeout(()=>note.value='',3500)}
 async function api(path:string,body?:any,signal?:AbortSignal){
- const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json',Accept:path==='ask'?'text/event-stream':'application/json'},body:JSON.stringify(body),signal}:{signal})
+ const r=await fetch('/api/'+path,body?{method:'POST',headers:{'X-Workspace-User':props.me.id,'Content-Type':'application/json',Accept:path==='ask'?'text/event-stream':'application/json'},body:JSON.stringify(body),signal}:{signal,headers:{'X-Workspace-User':props.me.id}})
+ if(r.status===401)location.reload()
+ if(r.status===403)throw Error('功能已停用或权限已变更，请刷新页面。')
  if(r.headers.get('content-type')?.includes('text/event-stream')&&r.body){
   const stream=r.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer=''
@@ -61,7 +75,11 @@ async function api(path:string,body?:any,signal?:AbortSignal){
  if(!r.ok)throw Error(r.status===502?'模型暂未返回可验证的回答，请重试。':'请求未完成，请检查连接或文档版本。')
  return r.status===204?null:r.json()
 }
-function save(){if(loaded.value)try{localStorage.setItem(prefix(),JSON.stringify([sessions.value,favorites.value]))}catch{toast('浏览器存储不足，请清理历史对话')}}
+function save(){
+ if(!loaded.value)return
+ const data=JSON.parse(JSON.stringify([props.me.flags.history?sessions.value:[],favorites.value]))
+ writes=writes.then(async()=>{rev=(await call('state',{data,rev,id:props.me.id})).rev}).catch(()=>toast('未保存，可能有其他页面修改了记录，请刷新后重试'))
+}
 function go(path:string){if(narrow.value)side.value=false;router.push('/'+path)}
 function favorite(id:string){favorites.value=favorites.value.includes(id)?favorites.value.filter(x=>x!==id):[id,...favorites.value];save()}
 function start(id=''){failed.value=null;if(busy.value)stop();if(current.value)drafts.set(current.value.id,q.value);current.value=null;scope.value=id;q.value='';book.value=null;tab.value='chat';go('');nextTick(()=>box.value?.focus())}
@@ -123,20 +141,21 @@ function resume(){if(!loaded.value)return
  failed.value=null
  book.value=null;focus.value=null;toc.value=false;seq++
  tab.value=page==='books'||page==='star'?page:'chat'
- if(page==='chat'&&current.value?.id!==id){if(current.value)drafts.set(current.value.id,q.value);current.value=sessions.value.find(x=>x.id===id);mode.value=current.value?.mode||'smart';scope.value=current.value?.scope||'';q.value=drafts.get(id)||''}
+ if(page==='chat'&&current.value?.id!==id){if(current.value)drafts.set(current.value.id,q.value);current.value=sessions.value.find(x=>x.id===id);mode.value=props.me.flags.smart?(current.value?.mode||'smart'):'strict';scope.value=current.value?.scope||'';q.value=drafts.get(id)||''}
  if(page==='chat')bottom()
  if(!page)current.value=null
  if(tab.value!=='chat'){term.value='';filter.value='';system.value='';semantic.value=null}
 }
 watch(()=>route.path,resume)
 onMounted(async()=>{
- try{Object.assign(lib,await api('books'));[sessions.value,favorites.value]=JSON.parse(localStorage.getItem(prefix())||'[[],[]]');loaded.value=true;resume()}catch{toast('未能加载知识库，请刷新')}
+ try{Object.assign(lib,await api('books'));const stored=await call('state');rev=stored.rev;[sessions.value,favorites.value]=stored.data;loaded.value=true;resume()}catch{toast('未能加载知识库，请刷新')}
  window.addEventListener('resize',()=>{const small=innerWidth<800;if(narrow.value!==small){side.value=!small;narrow.value=small;toc.value=false}})
  window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(zoom.value)zoom.value='';else if(modal.value)modal.value='';else if(book.value)close();else if(narrow.value)side.value=false}
  if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();go('books')}})
 })
 function stop(){if(!q.value)q.value=draft.value;controller?.abort();controller=undefined;busy.value=false}
 async function send(text=q.value,redo=false){
+ if(!props.me.flags.chat||!props.me.flags.embedding)return toast('在线问答已停用，仍可浏览知识库')
  const input=text.trim();if(!input||busy.value||!loaded.value)return
  if(!current.value||current.value.scope!==scope.value||current.value.mode!==mode.value){
  const session={id:crypto.randomUUID(),title:input.slice(0,26),scope:scope.value,mode:mode.value,turns:[]}
@@ -155,9 +174,9 @@ async function send(text=q.value,redo=false){
  finally{clearInterval(clock);if(controller===ctrl){busy.value=false;controller=undefined;bottom()}}
 }
 async function rate(t:any,r:string){try{await api('feedback/'+t.answer.answer_id,{rating:r});t.rating=r;save();toast('已记录反馈')}catch(e:any){toast(e.message)}}
-async function related(){if(!term.value.trim())return;const n=++searchId;searching.value=true;try{const ids=await api('search',{question:term.value});if(n===searchId)semantic.value=ids}catch(e:any){toast(e.message)}finally{if(n===searchId)searching.value=false}}
-function manage(s:any,del=false){if(del){if(confirm('删除这段本机对话？')){sessions.value=sessions.value.filter(x=>x.id!==s.id);if(current.value===s)start()}}else{const t=prompt('重命名',s.title);if(t?.trim())s.title=t.trim()}save()}
-function clearLocal(){if(confirm('清除当前知识库在本机保存的对话和收藏？')){current.value=null;drafts.clear();sessions.value=[];favorites.value=[];save();modal.value='';start()}}
+async function related(){if(!props.me.flags.embedding)return;if(!term.value.trim())return;const n=++searchId;searching.value=true;try{const ids=await api('search',{question:term.value});if(n===searchId)semantic.value=ids}catch(e:any){toast(e.message)}finally{if(n===searchId)searching.value=false}}
+function manage(s:any,del=false){if(del){if(confirm('删除这段个人对话？')){sessions.value=sessions.value.filter(x=>x.id!==s.id);if(current.value===s)start()}}else{const t=prompt('重命名',s.title);if(t?.trim())s.title=t.trim()}save()}
+function clearLocal(){if(confirm('清除当前知识库在此账号保存的可见对话和收藏？')){current.value=null;drafts.clear();sessions.value=[];favorites.value=[];save();modal.value='';start()}}
 function cite(a:any,key:string){return a.candidates.find((x:any)=>x.chunk_id===key)}
 function jump(i:number){toc.value=false;nextTick(()=>{const el=reader.value?.querySelector('#part'+i);const d=el?.querySelector('details');if(d)d.open=true;el?.scrollIntoView()})}
 function askBook(action=''){const id=book.value.document_id;start(id);q.value=action;nextTick(()=>box.value?.focus())}
@@ -169,16 +188,19 @@ function downloadMd(){
 function fill(text:string){q.value=text;box.value?.focus()}
 </script>
 <template>
-<div class="shell">
+<Console v-if="panel" :me="me" :initial="panel" @close="closePanel"/>
+<div class="shell" v-show="!panel">
 <div class="veil" v-if="side&&narrow" @click="side=false"></div>
 <aside v-if="side" class="nav">
  <div class="brand"><span class="logo"><Layers/></span>知序 <small>智能运维</small><button @click="side=false" title="折叠导航"><PanelLeft/></button></div>
  <button class="new" @click="start()"><SquarePen/>新建对话<span>＋</span></button>
  <button :class="{active:tab==='books'||full}" @click="go('books')"><BookOpen/>知识库<small>Ctrl K</small></button>
  <button :class="{active:tab==='star'}" @click="go('star')"><Star/>我的收藏<small>{{favorites.length}}</small></button>
- <label>历史对话</label>
- <div class="history"><p v-if="!sessions.length">对话将保存在此浏览器</p>
+ <label>{{me.flags.history?'历史对话':'临时对话 · 不保存'}}</label>
+ <div class="history"><p v-if="!sessions.length">{{me.flags.history?'对话仅在你的账号下显示':'退出页面后不再保留'}}</p>
  <div class="recent" v-for="s in sessions" :class="{active:s.id===current?.id&&tab==='chat'}"><button @click="go('chat/'+s.id)">{{s.title}}</button><button title="重命名" @click="manage(s)"><Pencil/></button><button title="删除" @click="manage(s,true)"><Trash2/></button></div></div>
+ <button v-if="me.role!=='viewer'" @click="panel='导入中心'"><UploadCloud/>导入中心</button>
+ <button @click="panel='个人账号'"><UserRound/>{{me.name}}<small>{{me.role==='admin'?'系统管理':'账号'}}</small></button>
  <button class="settings" @click="modal='settings'"><Settings2/>设置与隐私</button>
 </aside>
 <main v-if="!full" :class="{covered:book&&narrow}">
@@ -202,7 +224,7 @@ function fill(text:string){q.value=text;box.value?.focus()}
  <p v-for="x in t.answer.missing_information">{{x}}</p>
  <div class="options"><button v-for="x in t.answer.options" @click="send(x)">{{x}}</button><button v-if="t.answer.status==='clarify'" @click="send('先按最常见情况给我有依据的核对建议')">先按最常见情况给我</button></div>
  <details v-if="t.answer.candidates.length"><summary>相关出处 · {{t.answer.candidates.length}}</summary><button v-for="x in t.answer.candidates" class="ref" @click="read(x.doc,x)"><b>{{x.title}} · {{x.section.split(' / ').at(-1)}}</b><span>{{x.text.slice(0,120)}}</span></button></details>
- <div class="actions"><button title="复制" @click="copy(answerText(t.answer))"><Copy/></button><button title="重新生成" v-if="n===current.turns.length-1" @click="send(t.input,true)"><RotateCcw/></button><button title="有用" :class="{active:t.rating==='helpful'}" @click="rate(t,'helpful')"><ThumbsUp/></button><button title="不适用" :class="{active:t.rating==='not_applicable'}" @click="rate(t,'not_applicable')"><ThumbsDown/></button><button title="步骤不完整" :class="{active:t.rating==='incomplete'}" @click="rate(t,'incomplete')"><AlertCircle/></button></div>
+ <div class="actions"><button title="复制" @click="copy(answerText(t.answer))"><Copy/></button><button title="重新生成" v-if="n===current.turns.length-1" @click="send(t.input,true)"><RotateCcw/></button><template v-if="me.flags.feedback"><button title="有用" :class="{active:t.rating==='helpful'}" @click="rate(t,'helpful')"><ThumbsUp/></button><button title="不适用" :class="{active:t.rating==='not_applicable'}" @click="rate(t,'not_applicable')"><ThumbsDown/></button><button title="步骤不完整" :class="{active:t.rating==='incomplete'}" @click="rate(t,'incomplete')"><AlertCircle/></button></template></div>
  </div></div>
  <template v-if="busy"><div class="question">{{draft}}</div><div class="author waiting"><Layers/>{{stage}} · {{seconds}} 秒</div>
  <div class="preview" v-if="preview.length"><small>原文预览 · 尚未生成回答</small>
@@ -216,15 +238,15 @@ function fill(text:string){q.value=text;box.value?.focus()}
 </div></div>
 <div class="composer wrap">
  <div class="box"><textarea v-model="q" ref="box" rows="2" maxlength="1000" placeholder="描述遇到的问题，或继续追问…" @keydown.enter.exact="!$event.isComposing&&($event.preventDefault(),send())"></textarea>
- <div class="row"><select v-if="!scope" aria-label="回答模式" v-model="mode" :disabled="busy"><option value="smart">智能模式</option><option value="strict">严格知识库</option></select><BookOpen/><select v-model="scope" :disabled="busy" aria-label="知识范围"><option value="">全部知识</option><option v-for="b in lib.books" :value="b.id">{{b.title}}</option></select>
+ <div class="row"><select v-if="!scope" aria-label="回答模式" v-model="mode" :disabled="busy"><option v-if="me.flags.smart" value="smart">智能模式</option><option value="strict">严格知识库</option></select><BookOpen/><select v-model="scope" :disabled="busy" aria-label="知识范围"><option value="">全部知识</option><option v-for="b in lib.books" :value="b.id">{{b.title}}</option></select>
  <button class="send" :disabled="!busy&&!q.trim()" @click="busy?stop():send()" :title="busy?'停止生成':'发送'"><Square v-if="busy"/><ArrowUp v-else/></button></div></div>
  <div class="prompts" v-if="!current?.turns.length&&!busy&&!failed">
  <button @click="fill('我遇到的故障现象是：')"><Compass/>故障排查</button><button @click="fill('请根据操作手册帮我核对：')"><Braces/>操作指导</button><button @click="go('books')"><Search/>查找知识</button><button @click="go('star')"><Bookmark/>查看收藏</button></div>
  <small class="foot" v-if="current?.turns.length&&(scope!==current.scope||mode!==current.mode)">已切换范围，发送后开启新对话。</small><small class="foot">问题、历史和相关片段将发送至云模型，请仅使用获准脱敏信息。</small>
 </div></template>
 <section class="library" v-else>
-<div class="heading"><h1>{{tab==='star'?'收藏的文档':'知识文档'}}</h1><span>{{filtered.length}} 篇</span></div>
-<div class="search"><Search/><input v-model="term" @input="semantic=null" @keydown.enter="related" placeholder="搜索标题或正文，回车执行语义检索"><button @click="related" :disabled="searching">{{searching?'检索中':'语义检索'}}</button></div>
+<div class="heading"><h1>{{tab==='star'?'收藏的文档':'知识文档'}}</h1><button v-if="me.role!=='viewer'&&tab==='books'" @click="panel='导入中心'"><UploadCloud/>导入文档</button><span>{{filtered.length}} 篇</span></div>
+<div class="search"><Search/><input v-model="term" @input="semantic=null" @keydown.enter="related" placeholder="搜索标题或正文，回车执行语义检索"><button @click="related" :disabled="searching||!me.flags.embedding">{{searching?'检索中':'语义检索'}}</button></div>
 <small class="muted">输入关键词在库内查找。语义检索将搜索词发送至百炼。</small><div class="filters"><select v-model="filter"><option value="">全部格式</option><option v-for="f in new Set(lib.books.map(b=>b.format))" :value="f">{{f.toUpperCase()}}</option></select><select v-model="system"><option value="">全部系统</option><option v-for="f in new Set(lib.books.map(b=>b.system).filter(Boolean))">{{f}}</option></select><button v-if="term||filter||system" @click="term=filter=system='';semantic=null">重置</button></div>
 <p v-if="!filtered.length" class="muted">还没有匹配的文档</p>
 <article v-for="b in filtered"><div class="file"><FileText/></div><button class="entry" @click="go('read/'+b.id)"><strong>{{b.title}}</strong><span>{{b.excerpt}}</span><small>{{b.format.toUpperCase()}}　·　{{b.system||'知识文档'}}　·　{{b.images}} 张图片　·　V{{b.version}}</small></button><button title="收藏" @click="favorite(b.id)"><Star :class="{gold:favorites.includes(b.id)}"/></button></article>
@@ -256,6 +278,6 @@ function fill(text:string){q.value=text;box.value?.focus()}
 </div></div></div></div></div></section>
 <button v-if="full&&!book" @click="go('books')">返回知识库</button>
 <div v-if="zoom" class="overlay" @click="zoom=''"><img :src="zoom" :class="{enlarged:zoomScale}" @click.stop="zoomScale=!zoomScale"><button>关闭 ×</button></div>
-<div v-if="modal" class="overlay" @click.self="modal=''"><div class="dialog"><button class="float-right" @click="modal=''"><X/></button><h2>设置与隐私</h2><p>当前资料 · {{lib.demo?'脱敏试用':'合成演练'}}，共 {{lib.books.length}} 篇文档。</p><p>百炼 Qwen3.7 用于检索，DeepSeek 负责生成。仅输入已获准的脱敏信息。对话和收藏保存在当前浏览器中。</p><button class="danger" @click="clearLocal">清除本机对话与收藏</button></div></div>
+<div v-if="modal" class="overlay" @click.self="modal=''"><div class="dialog"><button class="float-right" @click="modal=''"><X/></button><h2>设置与隐私</h2><p>当前资料 · {{lib.demo?'脱敏试用':'合成演练'}}，共 {{lib.books.length}} 篇文档。</p><p>百炼 Qwen3.7 用于检索，DeepSeek 负责生成。仅输入已获准的脱敏信息。收藏按账号保存。{{me.flags.history?"对话历史已开启。":"对话历史已关闭。"}}</p><button class="danger" @click="clearLocal">清除可见对话与收藏</button></div></div>
 <div v-if="note" class="toast">{{note}}</div>
 </div></template>
