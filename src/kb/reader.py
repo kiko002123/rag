@@ -24,7 +24,7 @@ def table(lines):
     return "\n".join(rows)
 
 
-def render(blocks, headings, images, fmt):
+def render(blocks, headings, images, fmt, *, merge=True):
     by_pos=defaultdict(list)
     for block in blocks:
         by_pos[block.position].append(block)
@@ -32,7 +32,7 @@ def render(blocks, headings, images, fmt):
     def add(pos,body,kind="text",level=0):
         if not body.strip():
             return
-        if parts and kind=="restricted" and parts[-1]["kind"]==kind:
+        if merge and parts and kind=="restricted" and parts[-1]["kind"]==kind:
             parts[-1]["end"]=pos
             return
         parts.append(dict(position=pos,end=pos,md=body.strip(),kind=kind,level=level))
@@ -95,6 +95,10 @@ def projection(d,raw,parsed,paths):
     fmt=Path(raw.filename).suffix[1:].lower()
     md,parts=render(d.reading_blocks,d.reading_headings,images,fmt)
     if not md:raise ValueError()
+    from src.kb.edition import build
+    if getattr(d,"blocks",None):
+        d.edition=build(parsed.blocks,d.reading_blocks,d.reading_headings,images,
+                        getattr(parsed,"reading_tables",{}),fmt,d.blocks[0].metadata["title"],d.edition_redaction)
     return md,parts,fmt,files
 
 

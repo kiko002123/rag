@@ -42,6 +42,8 @@ async def publish(engine, source, documents, embeddings, model, archives, readin
                 v = (await query("""SELECT version FROM kb_document_version WHERE document_id=:id
                      AND content_hash=:h AND status='active'""",id=doc,h=d.content_hash)).scalar_one()
                 await save_reading(conn,doc,v,readings[doc])
+                from src.kb.edition import persist
+                await persist(conn,d,v)
 
         old = (await query("""SELECT b.fingerprint FROM kb_embedding_index b JOIN kb_source s USING(source_id)
             WHERE b.source_id=:source AND active AND enabled""", source=source)).scalar()

@@ -53,6 +53,8 @@ class PreparedDocument:
     signature: frozenset[str] = frozenset()
     duplicates: list[str] = field(default_factory=list)
     parents: dict[str, str] = field(default_factory=dict)
+    edition_redaction: Redaction | None = field(default=None,repr=False)
+    edition: dict = field(default_factory=dict,repr=False)
     reading_blocks: list = field(default_factory=list, repr=False)
     reading_headings: dict = field(default_factory=dict, repr=False)
     ocr_drafts: dict[str, dict] = field(default_factory=dict, repr=False)
@@ -335,6 +337,7 @@ def prepare_chunks(result: PreparedDocument, source: SourcePolicy, document: Par
     system = scrub(document.metadata.get("system") or source.system or "")
     case_id = scrub(document.metadata.get("document_number") or stem, document_id[:8])
     sections = {section.key: section for section in document.report.sections}
+    result.edition_redaction = redaction
     result.reading_blocks = list(blocks)
     result.reading_headings = {k: (v.position, scrub(v.title, "待复核标题")) for k,v in sections.items()}
     groups = defaultdict(list)

@@ -115,6 +115,7 @@ class ParsedWord:
     metadata: dict[str, str]
     fields: list[tuple[str, str]]
     release_status: str
+    reading_tables: dict = field(default_factory=dict,repr=False)
 
 
 def normalized_heading(text: str) -> str:
@@ -311,6 +312,7 @@ def walk_word(raw: RawDocument, word, report: ParseReport) -> ParsedWord:
     occupied = set()
     fields = [("filename", raw.filename)]
     stages, blocks, images, metadata = [], [], [], {}
+    reading_tables = {}
     style_levels = numbered_style_levels(word)
     opaque = {"ins", "del", "moveFrom", "moveTo", "object", "altChunk", "txbxContent", "sdt", "subDoc",
               "chart", "vanish"}
@@ -346,6 +348,7 @@ def walk_word(raw: RawDocument, word, report: ParseReport) -> ParsedWord:
                 continue
             if not rows:
                 continue
+            reading_tables[position]=[row for row in rows if any(row)]
             headers, *data = rows
             texts = ["表头｜" + "｜".join(headers)] if any(headers) else []
             texts.extend("｜".join(f"{label or f'第{index}列'}：{value}"
@@ -387,4 +390,4 @@ def walk_word(raw: RawDocument, word, report: ParseReport) -> ParsedWord:
         occupied.update(entry.position for entry in stack)
     report.empty_sections = [section.position for section in report.sections if section.position not in occupied]
     report.blocks = len(blocks)
-    return ParsedWord(report, blocks, images, metadata, fields, release_status(stages))
+    return ParsedWord(report, blocks, images, metadata, fields, release_status(stages),reading_tables)

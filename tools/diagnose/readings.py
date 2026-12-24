@@ -1,6 +1,6 @@
-"""Project only approved active versions. No source text on stdout."""
+"""Backfill human editions for approved active versions. Never rewrite model inputs."""
 import os,sys,json,asyncio
-from collections import defaultdict,Counter
+from collections import Counter
 from dataclasses import replace
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -13,7 +13,7 @@ from src.kb.enrich import load_processing
 from src.kb.ocr import Tesseract
 from src.kb.parsing.formats import parse_document
 from src.kb.providers.objects import ObjectStore
-from src.kb.reader import projection,save_reading
+from src.kb.reader import projection
 from src.kb.sync import automatic_source,prepare_source
 from tools.diagnose.aiops_database import server_database
 from tools.diagnose.b11 import samples
@@ -45,12 +45,23 @@ async def project(engine,folder,demo):
             parsed=parse_document(raw,gate)
             paths=store.archive(raw,parsed.images)
             reading=projection(d,raw,parsed,paths)
-            _,_,fmt,files=reading
+            md,_,fmt,files=reading
             counts["images"]+=len(parsed.images)
             counts["viewable"]+=sum(files[i.digest]["allowed"] for i in parsed.images)
             counts[fmt]+=1
             counts["source_available"]+=files["source"]["allowed"]
-            await save_reading(db,d.ref.document_id,v,reading)
+            from src.kb.edition import persist,visible
+            await persist(db,d,v)
+            for role in (False,True):
+                result=visible(d.edition,role)
+                if "表头｜" in result["markdown"] or "需有权限人员在原系统办理" in result["markdown"]:
+                    raise ValueError("projection marker")
+            counts.update({k:sum(p["kind"]==k for p in d.edition["segments"])
+                           for k in ("table","meta","ocr","notice","cover","omitted")})
+            counts["protected"]+=sum(bool(p.get("protected")) for p in d.edition["segments"])
+            counts["version"]+=bool(d.edition["edition"])
+            counts["unchanged"]+=int((await db.execute(text("SELECT markdown=:m FROM kb_reading WHERE document_id=:id AND version=:v"),
+                  dict(m=md,id=d.ref.document_id,v=v))).scalar_one())
     print(json.dumps(counts),flush=True)
 
 
