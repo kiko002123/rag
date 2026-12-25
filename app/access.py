@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException, Request, Response
 from sqlalchemy import text
 
-DEFAULT = dict(registration=True, imports=True, batch=True, processing=True, auto=False,
+DEFAULT = dict(invite_only=False,approval=False,registration=True, imports=True, batch=True, processing=True, auto=False,
                embedding=True, chat=True, smart=True, history=True, download=True, feedback=True)
 ROLES = ("viewer", "editor", "admin")
 M = 1024**2
@@ -19,6 +19,13 @@ M = 1024**2
 
 def options(values):
     return {k: values.get(k, v) is True for k, v in DEFAULT.items()}
+
+
+def signup_mode(flags):
+    f=options(flags)
+    if not f["registration"]:return "closed"
+    if f["invite_only"]:return "invite"
+    return "review" if f["approval"] else "open"
 
 
 def digest(value):
@@ -102,7 +109,7 @@ def mount(app, engine, s, storage):
     async def status():
         async with engine.connect() as db:
             row=(await sql(db,"SELECT bootstrap IS NOT NULL,flags FROM ws_config WHERE s=:s",s=s)).one()
-            return dict(setup=row[0], registration=options(row.flags)["registration"], demo=s=="b11-demo")
+            return dict(setup=row[0],mode=signup_mode(row.flags), registration=options(row.flags)["registration"], demo=s=="b11-demo")
 
     @app.get("/api/auth/me")
     async def me(req:Request):
@@ -126,12 +133,19 @@ def mount(app, engine, s, storage):
             if register:
                 cfg=(await sql(db,"SELECT * FROM ws_config WHERE s=:s FOR UPDATE",s=s)).one()
                 token=digest(str(body.get("token","")))
+                pending=False
                 if cfg.bootstrap and secrets.compare_digest(token,cfg.bootstrap):
                     require(not (await sql(db,"SELECT 1 FROM ws_user WHERE s=:s",s=s)).first())
                     await sql(db,"UPDATE ws_config SET bootstrap=NULL WHERE s=:s",s=s)
                     role="admin"
+                elif not body.get("token"):
+                    mode=signup_mode(cfg.flags)
+                    require(not cfg.bootstrap and mode in ("open","review"))
+                    require((await sql(db,"SELECT 1 FROM ws_user WHERE s=:s AND role='admin' AND enabled",s=s)).first())
+                    pending=mode=="review"
+                    role="viewer"
                 else:
-                    require(options(cfg.flags)["registration"])
+                    require(not cfg.bootstrap and options(cfg.flags)["registration"])
                     role=(await sql(db,"""DELETE FROM ws_invite WHERE s=:s AND token=:t AND expires>now()
                         AND issuer IN (SELECT id FROM ws_user WHERE enabled AND role='admin' AND s=:s)
                         RETURNING role""",s=s,t=token)).scalar()
@@ -140,6 +154,11 @@ def mount(app, engine, s, storage):
                     VALUES(:id,:s,:n,:r,:p) ON CONFLICT DO NOTHING RETURNING id""",id=uuid4(),s=s,n=name,r=role,
                     p=await asyncio.to_thread(encode,password))).scalar()
                 require(uid,409)
+                if pending:
+                    await sql(db,"UPDATE ws_user SET enabled=false WHERE id=:id",id=uid)
+                    req.state.uid=uid
+                    await audit(db,req,"pending")
+                    return {"pending":True}
             else:
                 u=(await sql(db,"SELECT * FROM ws_user WHERE s=:s AND name=:n FOR UPDATE",s=s,n=name)).first()
                 good=await asyncio.to_thread(matches,password,u.secret if u else "00"*16+".")

@@ -83,3 +83,7 @@ try-b:
 .PHONY: try-b12
 try-b12:
 	@ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -L 127.0.0.1:18094:127.0.0.1:18094 -L 127.0.0.1:18095:127.0.0.1:18095 "$(DEEPSEEK_TRIAL_SSH)"
+
+.PHONY: try-b16
+try-b16:
+	"$(PYTHON)" -m webbrowser http://127.0.0.1:18094/

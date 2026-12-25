@@ -53,3 +53,14 @@ class Redaction:
 
             text = rule.sub(replace, text)
         return text, counts
+
+
+class BusinessRedaction(Redaction):
+    """Explicitly authorized workspace inputs only."""
+    def mask(self,text,field=""):
+        counts=Counter()
+        for pattern in (MATCHES[0][1],re.compile(r"(?i)sk-[a-z0-9_-]{12,}|bearer\s+\S+|-----BEGIN [^\n]*PRIVATE KEY-----|://[^/\s:]+:[^/\s@]+@")):
+            text,n=pattern.subn("[CREDENTIALS]",text)
+            if n:
+                counts["credentials"]+=n
+        return text,counts

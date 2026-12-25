@@ -17,7 +17,7 @@ from src.kb.connectors.policy import SourcePolicy
 from src.kb.enrich import (IMAGE_REVIEW_NOTICE, PRIVILEGED_REPLY, VERSION, Processing, Review, action_risk,
                            conditions, decorative, reviewed_action_risk)
 from src.kb.ocr import automatic_ocr_status
-from src.kb.parsing.redaction import DETERMINISTIC, Redaction
+from src.kb.parsing.redaction import DETERMINISTIC, Redaction, BusinessRedaction
 from src.kb.parsing.word import (PARSER_VERSION, InvalidWord, ParsedWord, SectionKey, WordBlock,
                                  normalized_heading)
 from src.kb.parsing.formats import parse_document
@@ -276,7 +276,9 @@ def prepare_images(result: PreparedDocument, source: SourcePolicy, document: Par
                 found = processing.ocr.recognize(image)
                 status = (automatic_ocr_status(found, processing.ocr_auto_approve_confidence)
                           if processing.auto_admission else found.status)
-                if found.text and (not processing.auto_admission or status == "auto_approved"):
+                if isinstance(redaction,BusinessRedaction) and found.text and redaction.mask(found.text)[1]:
+                    status = "sensitive"
+                elif found.text and (not processing.auto_admission or status == "auto_approved"):
                     safe, check = safe_image_text(result, source, redaction, processing, found.text)
                     if safe is None:
                         status = check
@@ -444,8 +446,8 @@ def mark_duplicates(documents: list[PreparedDocument], percent: int, *, block: b
 
 
 def prepare_source(connector: LocalFolder, source: SourcePolicy, refs: list[SourceDocumentRef],
-                   processing: Processing | None = None) -> list[PreparedDocument]:
-    redaction = Redaction.for_names(source.redaction_terms)
+                   processing: Processing | None = None, *, business=False) -> list[PreparedDocument]:
+    redaction = BusinessRedaction(None) if business else Redaction.for_names(source.redaction_terms)
     documents = [prepare(connector, source, ref, redaction, processing) for ref in refs]
     if processing is None or not processing.block_review:
         mark_duplicates(documents, source.near_duplicate_percent)
@@ -459,8 +461,9 @@ def prepare_source(connector: LocalFolder, source: SourcePolicy, refs: list[Sour
                 pending.append("near_duplicate")
             if pending:
                 for block in item.blocks:
-                    block.metadata["review_status"] = "pending"
-                    block.metadata["title"] += "［待复核］"
+                    block.metadata["review_status"] = "published" if business else "pending"
+                    if not business:
+                        block.metadata["title"] += "［待复核］"
     else:
         identical = defaultdict(list)
         for item in documents:

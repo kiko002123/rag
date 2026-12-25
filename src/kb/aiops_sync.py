@@ -52,7 +52,7 @@ async def publish(engine, source, documents, embeddings, model, archives, readin
             if len(accepted)!=1 or not blocks or finish is None:
                 raise ValueError("single accepted upload required")
             doc = records[0][0]
-            if not (await query("""SELECT 1 FROM kb_embedding_index WHERE active AND source_id=:s
+            if old and not (await query("""SELECT 1 FROM kb_embedding_index WHERE active AND source_id=:s
                     AND model=:m AND dimensions=512""",s=source,m=model)).first():
                 raise ValueError("model mismatch")
             preserved = (await query("""SELECT count(*) FROM rag_chunks WHERE

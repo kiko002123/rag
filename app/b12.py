@@ -41,9 +41,9 @@ for line in cfg:
     if k.startswith("MINIO_"):
         os.environ[k]=value.strip().strip(chr(34)).strip(chr(39))
 storage=ObjectStore.configured()
-engine=create_async_engine(URL.create("postgresql+psycopg",host="127.0.0.1",port=5432,
+engine=create_async_engine(URL.create("postgresql+psycopg",host=os.getenv("DB_HOST","127.0.0.1"),port=int(os.getenv("DB_PORT","5432")),
     database="aiops_rag",username="aiops_rag_app",password=Path("/run/b12/pgpass").read_text().strip().split(":")[-1]),
-    connect_args={"options":"-c aiops.source="+source},hide_parameters=True,pool_pre_ping=True)
+    connect_args={"options":"-c aiops.source="+source},hide_parameters=True,pool_pre_ping=True,pool_size=2,max_overflow=0,pool_timeout=12)
 
 
 @asynccontextmanager
@@ -53,6 +53,7 @@ async def lifespan(app):
     state.cases=CaseStore(engine,SimpleNamespace(embedding_model=binding[2],embedding_dimensions=512,
         embeddings=lambda:vectors))
     state.chat=workspace.Chat(url,key,model)
+    state.guide_enabled=True
     state.local_preview=False
     state.llm_trial=True
     state.show_safe_observations=True
@@ -66,7 +67,7 @@ async def lifespan(app):
 
 
 app=FastAPI(lifespan=lifespan,openapi_url=None)
-app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1"])
+app.add_middleware(TrustedHostMiddleware,allowed_hosts=os.getenv("TRUSTED_HOSTS","localhost,127.0.0.1").split(","))
 
 
 from app.access import mount,permit

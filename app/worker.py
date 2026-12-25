@@ -45,7 +45,7 @@ def inspect_file(j,data,ocr):
     # Private dry run against this exact digest. Only the release decision below can publish.
     gate=source.model_copy(update={"published_hashes":{ref.external_id:j.digest}})
     proc=load_processing(ocr=ocr,auto_admission=True)
-    doc=prepare_source(SimpleNamespace(fetch=lambda _:raw),gate,[ref],proc)[0]
+    doc=prepare_source(SimpleNamespace(fetch=lambda _:raw),gate,[ref],proc,business=True)[0]
     return doc,parsed,raw
 
 
@@ -134,7 +134,7 @@ async def process(engine,s,storage,vectors,model,ocr,j):
     if images.get("filtered_decoration") or risk:
         reading[3]["source"]["allowed"]=False
     for item in images.get("review_items",[]):
-        if item.get("ocr_status")!="auto_approved" and item.get("digest") in reading[3]:
+        if item.get("ocr_status")=="sensitive" and item.get("digest") in reading[3]:
             reading[3][item["digest"]]["allowed"]=False
             reading[3]["source"]["allowed"]=False
 

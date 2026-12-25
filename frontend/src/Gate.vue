@@ -6,6 +6,7 @@ import App from './App.vue'
 const me=ref<any>(),status=ref<any>(),name=ref(''),password=ref(''),error=ref(''),busy=ref(false)
 const gate=defineProps<{bootstrap:RegExpMatchArray|null}>()
 const match=gate.bootstrap
+const useInvite=ref(false)
 const token=ref(match?.[2]||''),signup=ref(!!match)
 onMounted(async()=>{
  try{
@@ -22,7 +23,8 @@ onMounted(async()=>{
 async function submit(){
  busy.value=true;error.value=''
  try{
-  await call(signup.value?'auth/register':'auth/login',{name:name.value,password:password.value,token:token.value.trim()})
+  const result=await call(signup.value?'auth/register':'auth/login',{name:name.value,password:password.value,token:token.value.trim()})
+  if(result.pending){signup.value=false;password.value='';error.value='注册已提交，管理员启用账号后即可登录';return}
   password.value='';token.value='';history.replaceState(null,'','/');location.reload()
  }catch(e:any){error.value=e.message}finally{busy.value=false}
 }
@@ -33,13 +35,14 @@ async function submit(){
 <form @submit.prevent="submit">
 <div class="brand"><span class="logo"><Layers/></span>知序 <small>智能运维知识库</small></div>
 <template v-if="status">
-<h1>{{signup?(status.setup?'设置首位管理员':'接受邀请'):'登录工作空间'}}</h1>
-<p>{{status.demo?'脱敏试用':'合成演练'}} · {{status.setup?'仅可使用本机初始化凭据':signup?'邀请仅可使用一次':'使用你的个人账号继续'}}</p>
+<h1>{{signup?(status.setup?'设置首位管理员':'注册账号'):'登录工作空间'}}</h1>
+<p>{{status.demo?'内部知识库':'合成演练'}} · {{status.setup?'仅可使用本机初始化凭据':signup?(status.mode==='review'?'注册后等待管理员启用':'新账号默认为普通成员'):'使用你的个人账号继续'}}</p>
 <label>账号<input required v-model="name" autocomplete="username" minlength="2" maxlength="40" placeholder="2–40 位中文、字母、数字或 . _ -"></label>
 <label>密码<input required v-model="password" type="password" :autocomplete="signup?'new-password':'current-password'" minlength="12" maxlength="128" placeholder="至少 12 个字符"></label>
-<label v-if="signup&&!match">{{status.setup?'初始化凭据':'邀请码'}}<input required v-model="token" type="password" autocomplete="off"></label>
-<button class="enter" :disabled="busy">{{busy?'正在验证…':signup?'创建账号并登录':'登录'}}</button>
-<button v-if="!match&&(status.registration||status.setup)" type="button" @click="signup=!signup;error=''">{{signup?'已有账号，返回登录':status.setup?'初始化管理员':'使用邀请码注册'}}</button>
+<label v-if="signup&&!match&&!status.setup&&status.mode!=='invite'"><input type="checkbox" style="display:inline;width:auto" v-model="useInvite" @change="token=''"> 我有邀请码</label>
+<label v-if="signup&&!match&&(useInvite||status.setup||status.mode==='invite')">{{status.setup?'初始化凭据':'邀请码'}}<input required v-model="token" type="password" autocomplete="off"></label>
+<button class="enter" :disabled="busy">{{busy?'正在验证…':signup?(status.mode==='review'&&!token?'提交注册申请':'创建账号并登录'):'登录'}}</button>
+<button v-if="!match&&(status.registration||status.setup)" type="button" @click="signup=!signup;error=''">{{signup?'已有账号，返回登录':status.setup?'初始化管理员':'注册账号'}}</button>
 </template>
 <p role="alert">{{error}}</p>
 </form></div>

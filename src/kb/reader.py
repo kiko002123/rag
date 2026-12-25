@@ -82,13 +82,14 @@ def render(blocks, headings, images, fmt, *, merge=True):
 
 def projection(d,raw,parsed,paths):
     from pathlib import Path
+    from src.kb.parsing.redaction import BusinessRedaction
     if raw.content_hash != d.content_hash or not d.eligible or d.report.get("release_status") != "published":
         raise ValueError("ineligible reading version")
     flags={i["digest"]:i.get("ocr_status","pending") for i in d.report.get("image_status",{}).get("review_items",[]) if "digest" in i}
     files={"source":{"path":paths["source"],"allowed":not d.quarantined and not d.report.get("image_status",{}).get("unresolved") and not d.report.get("sensitive_categories") and not set(flags.values())&{"sensitive","high_risk"}}}
     images=defaultdict(list)
     for im in parsed.images:
-        allowed=flags.get(im.digest) not in {"sensitive","high_risk","pending","document_limit","failed","error"} and im.mime in ("image/png","image/jpeg","image/gif","image/webp")
+        allowed=(flags.get(im.digest)!="sensitive" if isinstance(getattr(d,"edition_redaction",None),BusinessRedaction) else flags.get(im.digest) not in {"sensitive","high_risk","pending","document_limit","failed","error"}) and im.mime in ("image/png","image/jpeg","image/gif","image/webp")
         files[im.digest]=dict(path=paths[im.digest],mime=im.mime,allowed=allowed)
         images[im.position].append(im.digest)
 

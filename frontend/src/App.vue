@@ -188,7 +188,7 @@ function downloadMd(){
 function fill(text:string){q.value=text;box.value?.focus()}
 </script>
 <template>
-<Console v-if="panel" :me="me" :initial="panel" @close="closePanel"/>
+<Console v-if="panel" :me="me" :initial="panel" @close="closePanel" @privacy="panel='';modal='settings'"/>
 <div class="shell" v-show="!panel">
 <div class="veil" v-if="side&&narrow" @click="side=false"></div>
 <aside v-if="side" class="nav">
@@ -199,12 +199,12 @@ function fill(text:string){q.value=text;box.value?.focus()}
  <label>{{me.flags.history?'历史对话':'临时对话 · 不保存'}}</label>
  <div class="history"><p v-if="!sessions.length">{{me.flags.history?'对话仅在你的账号下显示':'退出页面后不再保留'}}</p>
  <div class="recent" v-for="s in sessions" :class="{active:s.id===current?.id&&tab==='chat'}"><button @click="go('chat/'+s.id)">{{s.title}}</button><button title="重命名" @click="manage(s)"><Pencil/></button><button title="删除" @click="manage(s,true)"><Trash2/></button></div></div>
- <button v-if="me.role!=='viewer'" @click="panel='导入中心'"><UploadCloud/>导入中心</button>
- <button @click="panel='个人账号'"><UserRound/>{{me.name}}<small>{{me.role==='admin'?'系统管理':'账号'}}</small></button>
- <button class="settings" @click="modal='settings'"><Settings2/>设置与隐私</button>
+ <button class="settings" @click="panel='个人账号'"><Settings2/>设置与管理</button>
+ <button @click="panel='个人账号'"><UserRound/>{{me.name}}<small>{{me.role==='admin'?'管理员':me.role==='editor'?'编辑':'成员'}}</small></button>
+
 </aside>
 <main v-if="!full" :class="{covered:book&&narrow}">
-<header><button v-if="!side" @click="side=true" title="导航"><PanelLeft/></button><strong>{{tab==='chat'?'运维助手':tab==='star'?'我的收藏':'知识库'}}</strong><span class="pill"><i></i>{{lib.demo?'脱敏试用':'合成演练'}}</span><button title="新对话" @click="start()"><SquarePen/></button></header>
+<header><button v-if="!side" @click="side=true" title="导航"><PanelLeft/></button><strong>{{tab==='chat'?'运维助手':tab==='star'?'我的收藏':'知识库'}}</strong><span class="pill"><i></i>{{lib.demo?'内部知识库':'合成演练'}}</span><button title="新对话" @click="start()"><SquarePen/></button></header>
 <template v-if="tab==='chat'">
 <div class="thread" ref="log" :class="{empty:!current?.turns.length&&!busy&&!failed}">
 <div class="wrap">
@@ -220,10 +220,10 @@ function fill(text:string){q.value=text;box.value?.focus()}
  <span v-if="t.answer.points.length>1">{{Number(j)+1}}</span><div><Md :text="point.text"/>
  <div class="links"><button v-for="key in point.ids" class="source" @click="read(cite(t.answer,key).doc,cite(t.answer,key))"><FileText/>{{cite(t.answer,key)?.section}}<ChevronRight/></button></div></div></div>
  <ol><li v-for="step in t.answer.checks"><Md :text="step.action"/>
- <button class="source" v-for="key in step.source_ids" @click="read(cite(t.answer,key)?.doc,cite(t.answer,key))"><FileText/>{{cite(t.answer,key)?.title}} · {{cite(t.answer,key)?.section.split(' / ').at(-1)}}<ChevronRight/></button></li></ol>
+ <button class="source" v-for="key in step.source_ids" @click="read(cite(t.answer,key)?.doc,cite(t.answer,key))"><FileText/>{{cite(t.answer,key)?.title?.replace(/［待复核］$/,'')}} · {{cite(t.answer,key)?.section.split(' / ').at(-1)}}<ChevronRight/></button></li></ol>
  <p v-for="x in t.answer.missing_information">{{x}}</p>
  <div class="options"><button v-for="x in t.answer.options" @click="send(x)">{{x}}</button><button v-if="t.answer.status==='clarify'" @click="send('先按最常见情况给我有依据的核对建议')">先按最常见情况给我</button></div>
- <details v-if="t.answer.candidates.length"><summary>相关出处 · {{t.answer.candidates.length}}</summary><button v-for="x in t.answer.candidates" class="ref" @click="read(x.doc,x)"><b>{{x.title}} · {{x.section.split(' / ').at(-1)}}</b><span>{{x.text.slice(0,120)}}</span></button></details>
+ <details v-if="t.answer.candidates.length"><summary>相关出处 · {{t.answer.candidates.length}}</summary><button v-for="x in t.answer.candidates" class="ref" @click="read(x.doc,x)"><b>{{x.title.replace(/［待复核］$/,'')}} · {{x.section.split(' / ').at(-1)}}</b><span>{{x.text.slice(0,120)}}</span></button></details>
  <div class="actions"><button title="复制" @click="copy(answerText(t.answer))"><Copy/></button><button title="重新生成" v-if="n===current.turns.length-1" @click="send(t.input,true)"><RotateCcw/></button><template v-if="me.flags.feedback"><button title="有用" :class="{active:t.rating==='helpful'}" @click="rate(t,'helpful')"><ThumbsUp/></button><button title="不适用" :class="{active:t.rating==='not_applicable'}" @click="rate(t,'not_applicable')"><ThumbsDown/></button><button title="步骤不完整" :class="{active:t.rating==='incomplete'}" @click="rate(t,'incomplete')"><AlertCircle/></button></template></div>
  </div></div>
  <template v-if="busy"><div class="question">{{draft}}</div><div class="author waiting"><Layers/>{{stage}} · {{seconds}} 秒</div>
@@ -242,7 +242,7 @@ function fill(text:string){q.value=text;box.value?.focus()}
  <button class="send" :disabled="!busy&&!q.trim()" @click="busy?stop():send()" :title="busy?'停止生成':'发送'"><Square v-if="busy"/><ArrowUp v-else/></button></div></div>
  <div class="prompts" v-if="!current?.turns.length&&!busy&&!failed">
  <button @click="fill('我遇到的故障现象是：')"><Compass/>故障排查</button><button @click="fill('请根据操作手册帮我核对：')"><Braces/>操作指导</button><button @click="go('books')"><Search/>查找知识</button><button @click="go('star')"><Bookmark/>查看收藏</button></div>
- <small class="foot" v-if="current?.turns.length&&(scope!==current.scope||mode!==current.mode)">已切换范围，发送后开启新对话。</small><small class="foot">问题、历史和相关片段将发送至云模型，请仅使用获准脱敏信息。</small>
+ <small class="foot" v-if="current?.turns.length&&(scope!==current.scope||mode!==current.mode)">已切换范围，发送后开启新对话。</small><small class="foot">回答依据可点击查看，请核对关键操作。</small>
 </div></template>
 <section class="library" v-else>
 <div class="heading"><h1>{{tab==='star'?'收藏的文档':'知识文档'}}</h1><button v-if="me.role!=='viewer'&&tab==='books'" @click="panel='导入中心'"><UploadCloud/>导入文档</button><span>{{filtered.length}} 篇</span></div>
@@ -274,10 +274,10 @@ function fill(text:string){q.value=text;box.value?.focus()}
 <div v-for="(p,i) in book.segments" :id="'part'+i" :key="book.document_id+i" :class="['part',p.kind,{hit:position(p),matched:found[index]===Number(i),controlled:p.protected}]">
 <span v-if="p.kind==='hidden'" title="此段不在当前阅读权限内" aria-label="受限段落">•••</span>
 <details v-else-if="p.kind==='meta'||p.kind==='ocr'"><summary>{{p.label||'图片识别文字'}}<small>展开查看</small></summary><Md :text="p.md"/></details>
-<template v-else-if="p.kind==='image'"><img v-if="book.available.includes(imageKey(p))" :src="file(imageKey(p))" loading="lazy" @click="zoomScale=false;zoom=file(imageKey(p))" alt="原文插图，点击放大"><small v-else class="imgHeld">插图待复核</small></template><template v-else><strong v-if="p.label">{{p.label}}</strong><Md :text="p.md"/></template>
+<template v-else-if="p.kind==='image'"><img @error="($event.target as HTMLImageElement).alt='图片加载失败，请稍后重试'" v-if="book.available.includes(imageKey(p))" :src="file(imageKey(p))" loading="lazy" @click="zoomScale=false;zoom=file(imageKey(p))" alt="原文插图，点击放大"></template><template v-else><strong v-if="p.label">{{p.label}}</strong><Md :text="p.md"/></template>
 </div></div></div></div></div></section>
 <button v-if="full&&!book" @click="go('books')">返回知识库</button>
 <div v-if="zoom" class="overlay" @click="zoom=''"><img :src="zoom" :class="{enlarged:zoomScale}" @click.stop="zoomScale=!zoomScale"><button>关闭 ×</button></div>
-<div v-if="modal" class="overlay" @click.self="modal=''"><div class="dialog"><button class="float-right" @click="modal=''"><X/></button><h2>设置与隐私</h2><p>当前资料 · {{lib.demo?'脱敏试用':'合成演练'}}，共 {{lib.books.length}} 篇文档。</p><p>百炼 Qwen3.7 用于检索，DeepSeek 负责生成。仅输入已获准的脱敏信息。收藏按账号保存。{{me.flags.history?"对话历史已开启。":"对话历史已关闭。"}}</p><button class="danger" @click="clearLocal">清除可见对话与收藏</button></div></div>
+<div v-if="modal" class="overlay" @click.self="modal=''"><div class="dialog"><button class="float-right" @click="modal=''"><X/></button><h2>设置与隐私</h2><p>当前资料 · {{lib.demo?'内部知识库':'合成演练'}}，共 {{lib.books.length}} 篇文档。</p><p>百炼 Qwen3.7 用于检索，DeepSeek 负责生成。仅输入已获准的脱敏信息。收藏按账号保存。{{me.flags.history?"对话历史已开启。":"对话历史已关闭。"}}</p><button class="danger" @click="clearLocal">清除可见对话与收藏</button></div></div>
 <div v-if="note" class="toast">{{note}}</div>
 </div></template>
