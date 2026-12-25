@@ -22,6 +22,24 @@ vi .env
 
 ## 2. 独立部署
 
+### 推荐使用随附的 Linux amd64 离线镜像
+
+将 offline.tar.gz 和 offline.tar.gz.sha256 放在同一目录。这里的离线仅指安装时不需要下载镜像及程序依赖，向量化和回答仍需访问获批的模型服务。先完成第 1 节，在 deploy/compose 下执行，替换第一行路径。
+
+```bash
+bundle=/absolute/path/to/images
+(cd "$bundle" && sha256sum -c offline.tar.gz.sha256) || exit 1
+docker load -i "$bundle/offline.tar.gz"
+sed -i 's/^IMAGE=.*/IMAGE=zhixu:offline/' .env
+export COMPOSE_PROJECT_NAME=zhixu
+NO_BUILD=1 bash install.sh
+bash healthcheck.sh
+```
+
+离线模式不要再次执行在线构建。更新时先备份，为原镜像保留独立标签，再加载新镜像并以 NO_BUILD=1 重装。复用模式也可使用此镜像，仅修改 IMAGE 并跳过 docker build。
+
+### 可选的在线构建
+
 在新的目录和独立项目名下执行，后续运维也要沿用同一项目名。不要复用其他项目的数据库卷。
 
 ```bash
@@ -70,4 +88,4 @@ bash healthcheck.sh
 4. 维护窗口重建应用容器，检查已发布文档和图片仍可读取。完成一次独立恢复后方可将备份列为可用。
 5. 健康检查不覆盖模型账单、业务质量和验收。参阅[备份恢复](数据备份与恢复手册.md)与[故障排查](常见部署问题排查手册.md)。
 
-本次实测使用现有 Linux 依赖镜像和本地构建的前端组装应用镜像，独立项目从空卷安装，复用模式接入试用环境。仓库 Dockerfile 从公共源完整下载构建未独立验证。
+本次实测使用现有 Linux 依赖镜像和本地构建的前端组装应用镜像，独立项目从空卷安装，复用模式接入试用环境。测试机在线构建遇到 pip 包索引解析失败，后续基础镜像代理返回 403，未跑通从公共源全新构建。建议使用已验证的离线镜像。
