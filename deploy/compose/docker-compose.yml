@@ -1,0 +1,60 @@
+x-app: &app
+  image: ${IMAGE:-zhixu:b16}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp:size=256m]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  environment:
+    DB_HOST: db
+    B12_SOURCE: b11-demo
+    OMP_THREAD_LIMIT: 1
+    TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1}
+  volumes: [./private:/run/b12:ro]
+  depends_on:
+    db: {condition: service_healthy}
+    objects: {condition: service_started}
+services:
+  db:
+    image: pgvector/pgvector:0.8.0-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aiops_rag
+      POSTGRES_PASSWORD: ${PG_ADMIN:?set PG_ADMIN}
+      APP_PASS: ${APP_PASS:?set APP_PASS}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./init.sh:/docker-entrypoint-initdb.d/01.sh:ro
+      - ../../db:/schema:ro
+      - ./bootstrap.sql:/bootstrap.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d aiops_rag"]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  objects:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${OBJECT_USER:?set OBJECT_USER}
+      MINIO_ROOT_PASSWORD: ${OBJECT_PASS:?set OBJECT_PASS}
+    volumes: [objects:/data]
+  api:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Dockerfile
+    command: ["-B","-m","uvicorn","app.b12:app","--host","0.0.0.0","--port","8000","--no-access-log"]
+    ports: ["127.0.0.1:${PORT:-18094}:8000"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/auth/status')"]
+      interval: 6s
+      timeout: 4s
+      retries: 20
+  worker:
+    <<: *app
+    command: ["-B","-m","app.worker"]
+volumes:
+  pg:
+  objects:

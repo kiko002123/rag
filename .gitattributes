@@ -1,3 +1,4 @@
 deploy/b12/*.sh text eol=lf
 deploy/b13/*.sh text eol=lf
 deploy/b14/*.sh text eol=lf
+deploy/compose/*.sh text eol=lf

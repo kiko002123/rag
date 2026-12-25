@@ -1,0 +1,21 @@
+x-common: &common
+  image: ${IMAGE:-zhixu:b16}
+  restart: unless-stopped
+  network_mode: host
+  read_only: true
+  tmpfs: [/tmp:size=256m]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  volumes: [./private:/run/b12:ro]
+  environment:
+    OMP_THREAD_LIMIT: 1
+    DB_HOST: ${DB_HOST:-127.0.0.1}
+    DB_PORT: ${DB_PORT:-5432}
+    B12_SOURCE: ${SOURCE:-b11-demo}
+services:
+  api:
+    <<: *common
+    command: ["-B","-m","uvicorn","app.b12:app","--host","127.0.0.1","--port","${PORT:-18094}","--no-access-log"]
+  worker:
+    <<: *common
+    command: ["-B","-m","app.worker"]
